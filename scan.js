@@ -461,8 +461,9 @@ async function ameliorer(canvas, mode, opts){
 // Rend blanc ce qui n'appartient pas aux informations du ticket, sans jamais toucher au texte :
 //  - une bande fine collée au bord de l'image (2,5 % en couleur, 1,5 % en noir et blanc) : fond, ombre du bord
 //    du papier, coins de fond, trous coupés par le bord ; rien n'est effacé plus loin du bord ;
-//  - les trous d'entraînement du papier en continu : disques pleins, assez grands, pas de la couleur de l'encre,
-//    au moins 3 alignés dans une bande de côté (ou du haut/bas si la photo est couchée), à pas régulier (12,7 mm).
+//  - les trous d'entraînement du papier en continu : disques pleins (ou demi-disques coupés par le bord du cadre),
+//    assez grands, pas de la couleur de l'encre, au moins 3 alignés dans une bande de côté (ou du haut/bas si la
+//    photo est couchée), à pas régulier (12,7 mm) ; effacés en entier, pourtour compris.
 // L'encre bleue (texte, chiffres, tampon, signature) n'est jamais effacée, dans tous les filtres : une tache collée
 // au bord faite surtout d'encre reste entière, et chaque trait de lettre garde un petit halo autour de lui.
 // img : Mat RGB ou gris (8 bits), modifiée sur place ; encreM (gris) : masque de l'encre bleue repérée sur le
@@ -511,13 +512,20 @@ function nettoyerBords(cv, img, gris, encreM){
     }
     n = cv.connectedComponentsWithStats(m, lab, st, ce, 8, cv.CV_32S); S = st.data32S; L = lab.data32S;
     vues();
-    const cand = [[], []];
+    // trous entiers (côtés, haut/bas), puis trous coupés par le bord dans des chaînes à part :
+    // un demi-trou ne peut jamais casser le pas régulier d'une chaîne de trous entiers
+    const cand = [[], [], [], []];
     for (let i = 1; i < n; i++){
-      const x = S[i * 5], y = S[i * 5 + 1], w = S[i * 5 + 2], h = S[i * 5 + 3], a = S[i * 5 + 4], cx = x + w / 2, cy = y + h / 2, d = (w + h) / 2;
+      const x = S[i * 5], y = S[i * 5 + 1], w = S[i * 5 + 2], h = S[i * 5 + 3], a = S[i * 5 + 4], cx = x + w / 2, cy = y + h / 2;
       const cote = cx < 0.09 * W || cx > 0.91 * W, hb = cy < 0.09 * H || cy > 0.91 * H;
       if (!cote && !hb) continue;
-      if (d < 0.011 * M || d > 0.026 * M || w / h < 0.7 || w / h > 1.43 || a / (w * h) < 0.68) continue; // disque plein
-      if (x <= b || y <= b || x + w >= W - b || y + h >= H - b) continue;                                // coupé par le bord : déjà traité
+      // trou coupé par le bord (ticket posé sur un bureau : le cadre passe dans la rangée de trous) : demi-disque noir,
+      // sa corde le long du bord donne le diamètre ; gardé seulement dans une chaîne régulière, comme un trou entier
+      const coupeX = x <= b || x + w >= W - b, coupeY = y <= b || y + h >= H - b, entier = !coupeX && !coupeY;
+      const demiC = !entier && cote && coupeX && w / h >= 0.3 && w / h <= 0.85, demiH = !entier && hb && coupeY && h / w >= 0.3 && h / w <= 0.85;
+      const d = entier ? (w + h) / 2 : demiC ? h : w;
+      if (d < 0.011 * M || d > 0.026 * M) continue;
+      if (entier ? w / h < 0.7 || w / h > 1.43 || a / (w * h) < 0.68 : (!demiC && !demiH) || a / (w * h) < 0.6) continue; // disque plein ou demi-disque
       if (C){ // pas bleu comme l'encre
         let r = 0, bl = 0, k = 0;
         for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++){ const p = yy * W + xx; if (L[p] === i){ r += C[p * 3]; bl += C[p * 3 + 2]; k++; } }
@@ -527,8 +535,8 @@ function nettoyerBords(cv, img, gris, encreM){
         for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++){ const p = yy * W + xx; if (L[p] === i){ k++; if (K[p]) ki++; } }
         if (ki > 0.3 * k) continue;
       }
-      if (cote) cand[0].push({ i, d, u: cx, v: cy, x, y, w, h });
-      if (hb) cand[1].push({ i, d, u: cy, v: cx, x, y, w, h });
+      if (cote && (entier || demiC)) cand[entier ? 0 : 2].push({ i, d, u: cx, v: cy, x, y, w, h });
+      if (hb && (entier || demiH)) cand[entier ? 1 : 3].push({ i, d, u: cy, v: cx, x, y, w, h });
     }
     const sel2 = new Uint8Array(n); let k2 = 0;
     for (const liste of cand){
@@ -581,7 +589,5 @@ function nettoyerBords(cv, img, gris, encreM){
   } finally { g.delete(); m.delete(); lab.delete(); st.delete(); ce.delete(); eff.delete(); effT.delete(); }
 }
 
-// Page A4 blanche (200 ppp, comme un scanner d'imprimante) : le ticket garde ses vraies proportions,
-// posé en haut de la page et centré, avec une petite marge. A4 couché si le ticket est plus large que haut.
 window.Scanner = { chargerCV, detecter, redresser, ameliorer, ordonner, proportion, REGLAGES, nettoyerBords };
 })();
