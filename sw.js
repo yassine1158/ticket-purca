@@ -1,4 +1,4 @@
-const C = 'ticket-purca-v7';
+const C = 'ticket-purca-v8';
 const F = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'scan.js', 'camera.js', 'tess/tesseract.min.js', 'tess/worker.min.js', 'tess/tesseract-core-lstm.wasm.js', 'tess/tesseract-core-simd-lstm.wasm.js', 'tess/tesseract-core-relaxedsimd-lstm.wasm.js', 'tess/lang/eng.traineddata.gz', 'cv/opencv.js'];
 // gros fichiers qui ne changent pas (≈ 20 Mo) : repris de la version déjà installée au lieu d'être retéléchargés.
 // Pour en changer un, il faut changer son nom.
