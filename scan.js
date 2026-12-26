@@ -365,12 +365,12 @@ async function redresser(im, coins, max){
 
 // ---------- rendu « scan » ; mode 'couleur' | 'nb' | 'photo' ----------
 function courbe(lo, hi, gamma){ const t = new Uint8Array(256); for (let v = 0; v < 256; v++){ const x = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); t[v] = Math.round(255 * Math.pow(x, gamma)); } return t; }
-async function ameliorer(canvas, mode){
+async function ameliorer(canvas, mode, opts){
   const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
   if (mode === 'photo'){ out.getContext('2d').drawImage(canvas, 0, 0); return out; }
   const { cv } = await chargerCV();
   // chaque image intermédiaire est libérée dès que possible (mémoire limitée sur iPhone)
-  let cur = cv.imread(canvas), tmp = new cv.Mat();
+  let cur = cv.imread(canvas), tmp = new cv.Mat(), encreM = null;
   const suivant = () => { cur.delete(); cur = tmp; tmp = new cv.Mat(); };
   try {
     cv.cvtColor(cur, tmp, cv.COLOR_RGBA2RGB); suivant();
@@ -382,17 +382,162 @@ async function ameliorer(canvas, mode){
     const fond = new cv.Mat(); cv.resize(pt, fond, new cv.Size(W, H), 0, 0, cv.INTER_LINEAR); pt.delete();
     // 2) division par l'éclairage : papier blanc et neutre, ombres enlevées
     cv.divide(cur, fond, tmp, 255); fond.delete(); suivant();
-    if (mode === 'nb'){ cv.cvtColor(cur, tmp, cv.COLOR_RGB2GRAY); suivant(); }
+    if (mode === 'nb'){
+      // l'encre bleue est repérée tant que l'image est en couleur (avec la courbe du mode couleur, pour l'encre pâle) :
+      // le nettoyage ne touchera jamais le texte
+      encreM = cv.Mat.zeros(cur.rows, cur.cols, cv.CV_8UC1);
+      { const tc = courbe(30, 236, 1.4), D = cur.data, K = encreM.data, n = cur.rows * cur.cols;
+        for (let p = 0; p < n; p++){ const bl = tc[D[p * 3 + 2]]; if (bl - tc[D[p * 3]] > 30 && bl - tc[D[p * 3 + 1]] > 10) K[p] = 255; } }
+      cv.cvtColor(cur, tmp, cv.COLOR_RGB2GRAY); suivant();
+    }
     // 3) courbe de tons : papier → blanc pur, encre plus foncée
     const t = mode === 'nb' ? courbe(45, 228, 1.7) : courbe(30, 236, 1.4);
     const lut = cv.matFromArray(1, 256, cv.CV_8UC1, Array.from(t)); cv.LUT(cur, lut, tmp); lut.delete(); suivant();
     // 4) netteté (masque flou)
     const fl = new cv.Mat(); cv.GaussianBlur(cur, fl, new cv.Size(0, 0), 1.0);
     cv.addWeighted(cur, 1.6, fl, -0.6, 0, tmp); fl.delete(); suivant();
+    // 5) propreté : fond collé aux bords et trous du papier en continu → blanc (comme sur la vitre d'un scanner)
+    if (!opts || opts.propre !== false) try { nettoyerBords(cv, cur, mode === 'nb', encreM); } catch {}
     cv.cvtColor(cur, tmp, mode === 'nb' ? cv.COLOR_GRAY2RGBA : cv.COLOR_RGB2RGBA); suivant();
     cv.imshow(out, cur);
-  } finally { cur.delete(); tmp.delete(); }
+  } finally { cur.delete(); tmp.delete(); if (encreM) encreM.delete(); }
   return out;
 }
-window.Scanner = { chargerCV, detecter, redresser, ameliorer, ordonner, proportion, REGLAGES };
+// Rend blanc ce qui n'appartient pas aux informations du ticket, sans jamais toucher au texte :
+//  - une bande fine collée au bord de l'image (2,5 % en couleur, 1,5 % en noir et blanc) : fond, ombre du bord
+//    du papier, coins de fond, trous coupés par le bord ; rien n'est effacé plus loin du bord ;
+//  - les trous d'entraînement du papier en continu : disques pleins, assez grands, pas de la couleur de l'encre,
+//    au moins 3 alignés dans une bande de côté (ou du haut/bas si la photo est couchée), à pas régulier (12,7 mm).
+// L'encre bleue (texte, chiffres, tampon, signature) n'est jamais effacée, dans les deux modes : une tache collée
+// au bord faite surtout d'encre reste entière, et chaque trait de lettre garde un petit halo autour de lui.
+// img : Mat RGB ou gris (8 bits), modifiée sur place ; encreM (gris) : masque de l'encre bleue repérée avant
+// le passage en noir et blanc. Renvoie les trous effacés (pour contrôle).
+function nettoyerBords(cv, img, gris, encreM){
+  const W = img.cols, H = img.rows, M = Math.min(W, H), N = W * H;
+  const g = new cv.Mat(), m = new cv.Mat(), lab = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
+  const eff = cv.Mat.zeros(H, W, cv.CV_8UC1), effT = cv.Mat.zeros(H, W, cv.CV_8UC1), zones = []; // bande du bord / trous
+  const bw = Math.max(3, Math.round((gris ? 0.015 : 0.025) * M)), b = Math.max(2, Math.round(0.004 * M));
+  // vues relues après chaque calcul OpenCV (la mémoire wasm peut grandir et rendre une ancienne vue inutilisable)
+  let C = null, E = null, K = null;
+  const encre = p => K ? K[p] !== 0 : C ? C[p * 3 + 2] - C[p * 3] > 30 && C[p * 3 + 2] - C[p * 3 + 1] > 10 : false;
+  const vues = () => { C = gris ? null : img.data; K = encreM ? encreM.data : null; E = eff.data; };
+  try {
+    if (gris) img.copyTo(g); else cv.cvtColor(img, g, cv.COLOR_RGB2GRAY);
+    // 1) bande du bord : ce qui est sombre et collé au bord, effacé seulement dans la bande
+    cv.threshold(g, m, 200, 255, cv.THRESH_BINARY_INV);
+    let n = cv.connectedComponentsWithStats(m, lab, st, ce, 8, cv.CV_32S), S = st.data32S, L = lab.data32S;
+    vues();
+    const sel = new Uint8Array(n); let nb = 0;
+    for (let i = 1; i < n; i++){
+      const x = S[i * 5], y = S[i * 5 + 1], w = S[i * 5 + 2], h = S[i * 5 + 3];
+      if (x <= b || y <= b || x + w >= W - b || y + h >= H - b){ sel[i] = 1; nb++; }
+    }
+    if (nb && (C || K)){ // une tache surtout faite d'encre bleue (lettre coupée par le bord, tampon, signature) reste entière
+      const ink = new Uint32Array(n);
+      for (let p = 0; p < N; p++){ const l = L[p]; if (sel[l] && encre(p)) ink[l]++; }
+      for (let i = 1; i < n; i++) if (sel[i] && ink[i] >= 0.3 * S[i * 5 + 4]){ sel[i] = 0; nb--; }
+    }
+    if (nb) for (let y = 0; y < H; y++){
+      const o = y * W;
+      if (y < bw || y >= H - bw){ for (let x = 0; x < W; x++) if (sel[L[o + x]]) E[o + x] = 255; }
+      else { for (let x = 0; x < bw; x++) if (sel[L[o + x]]) E[o + x] = 255; for (let x = W - bw; x < W; x++) if (sel[L[o + x]]) E[o + x] = 255; }
+    }
+    // 2) trous entiers : bandes gauche/droite (0) et haut/bas (1)
+    // l'ouverture enlève tout ce qui est plus fin qu'un trou (traits du texte, barres imprimées collées à un trou)
+    cv.threshold(g, m, 170, 255, cv.THRESH_BINARY_INV);
+    { // seulement dans les bandes du bord (11 %) : le milieu du ticket n'est pas regardé
+      const bx = Math.ceil(0.11 * W), by = Math.ceil(0.11 * H);
+      if (W > 2 * bx && H > 2 * by){ const mi = m.roi(new cv.Rect(bx, by, W - 2 * bx, H - 2 * by)); mi.setTo(new cv.Scalar(0)); mi.delete(); }
+      const k = Math.max(3, Math.round(0.007 * M)) | 1, ko = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k));
+      for (const r of [[0, 0, Math.min(W, bx), H], [Math.max(0, W - bx), 0, Math.min(W, bx), H], [0, 0, W, Math.min(H, by)], [0, Math.max(0, H - by), W, Math.min(H, by)]]){
+        const z = m.roi(new cv.Rect(r[0], r[1], r[2], r[3])); cv.morphologyEx(z, z, cv.MORPH_OPEN, ko); z.delete();
+      }
+      ko.delete();
+    }
+    n = cv.connectedComponentsWithStats(m, lab, st, ce, 8, cv.CV_32S); S = st.data32S; L = lab.data32S;
+    vues();
+    const cand = [[], []];
+    for (let i = 1; i < n; i++){
+      const x = S[i * 5], y = S[i * 5 + 1], w = S[i * 5 + 2], h = S[i * 5 + 3], a = S[i * 5 + 4], cx = x + w / 2, cy = y + h / 2, d = (w + h) / 2;
+      const cote = cx < 0.09 * W || cx > 0.91 * W, hb = cy < 0.09 * H || cy > 0.91 * H;
+      if (!cote && !hb) continue;
+      if (d < 0.011 * M || d > 0.026 * M || w / h < 0.7 || w / h > 1.43 || a / (w * h) < 0.68) continue; // disque plein
+      if (x <= b || y <= b || x + w >= W - b || y + h >= H - b) continue;                                // coupé par le bord : déjà traité
+      if (C){ // pas bleu comme l'encre
+        let r = 0, bl = 0, k = 0;
+        for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++){ const p = yy * W + xx; if (L[p] === i){ r += C[p * 3]; bl += C[p * 3 + 2]; k++; } }
+        if (bl / k - r / k > 25) continue;
+      } else if (K){ // noir et blanc : pas fait d'encre bleue (masque repéré en couleur)
+        let ki = 0, k = 0;
+        for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++){ const p = yy * W + xx; if (L[p] === i){ k++; if (K[p]) ki++; } }
+        if (ki > 0.3 * k) continue;
+      }
+      if (cote) cand[0].push({ i, d, u: cx, v: cy, x, y, w, h });
+      if (hb) cand[1].push({ i, d, u: cy, v: cx, x, y, w, h });
+    }
+    const sel2 = new Uint8Array(n); let k2 = 0;
+    for (const liste of cand){
+      // chaînes de trous le long de la bande (la bande peut être un peu penchée sur une photo non redressée)
+      liste.sort((p, q) => p.v - q.v);
+      const chaines = [];
+      for (const c of liste){
+        let best = null, bd = Infinity;
+        for (const ch of chaines){
+          const l = ch[ch.length - 1], dv = c.v - l.v, du = Math.abs(c.u - l.u);
+          if (dv < 0.025 * M || dv > 0.33 * M || du > 0.012 * M + 0.15 * dv || Math.abs(c.d - l.d) > 0.3 * l.d) continue;
+          if (du < bd){ bd = du; best = ch; }
+        }
+        if (best) best.push(c); else chaines.push([c]);
+      }
+      for (const col of chaines){
+        if (col.length < 3) continue;
+        // pas régulier : écarts entre trous voisins = multiples du pas (un trou clair peut manquer)
+        const ec = []; for (let j = 1; j < col.length; j++) ec.push(Math.hypot(col[j].v - col[j - 1].v, col[j].u - col[j - 1].u));
+        const pas = Math.min(...ec);
+        if (pas < 0.03 * M || pas > 0.08 * M) continue;
+        if (!ec.every(e => { const q = e / pas, r = Math.round(q); return r >= 1 && r <= 4 && Math.abs(q - r) <= 0.18; })) continue;
+        for (const c of col) if (!sel2[c.i]){ sel2[c.i] = 1; k2++; zones.push({ type: 'trou', x: c.x, y: c.y, w: c.w, h: c.h }); }
+      }
+    }
+    if (k2){ const T = effT.data; for (let p = 0; p < N; p++) if (sel2[L[p]]) T[p] = 255; }
+    const r = Math.max(3, Math.round(0.004 * M)) | 1, blanc = gris ? new cv.Scalar(255) : new cv.Scalar(255, 255, 255);
+    if (nb){
+      const ke = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(r, r)); cv.dilate(eff, eff, ke); ke.delete();
+      if (!gris || encreM){ // dans la bande du bord, l'encre reste toujours, avec un petit halo autour des traits de lettres (bords flous)
+        const ink = cv.Mat.zeros(H, W, cv.CV_8UC1), gros = cv.Mat.zeros(H, W, cv.CV_8UC1); vues(); let I = ink.data;
+        for (let p = 0; p < N; p++) if (encre(p)) I[p] = 255;
+        // le halo part seulement des traits de taille d'une lettre, pas des petits points bleus de la texture du papier
+        const nI = cv.connectedComponentsWithStats(ink, lab, st, ce, 8, cv.CV_32S), SI = st.data32S, amin = Math.max(12, Math.round(Math.pow(0.004 * M, 2))), big = new Uint8Array(nI);
+        for (let i = 1; i < nI; i++) if (SI[i * 5 + 4] >= amin) big[i] = 1;
+        { const LI = lab.data32S, G = gros.data; for (let p = 0; p < N; p++) if (big[LI[p]]) G[p] = 255; }
+        const ki = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(r + 2, r + 2)); cv.dilate(gros, gros, ki); ki.delete();
+        I = ink.data; E = eff.data; const G = gros.data;
+        for (let p = 0; p < N; p++) if (I[p] || G[p]) E[p] = 0;
+        ink.delete(); gros.delete();
+      }
+      img.setTo(blanc, eff);
+    }
+    if (k2){ // trous reconnus (loin du texte) : blanchis en entier, bord compris
+      const kt = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(r + 2, r + 2)); cv.dilate(effT, effT, kt); kt.delete();
+      img.setTo(blanc, effT);
+    }
+    return zones;
+  } finally { g.delete(); m.delete(); lab.delete(); st.delete(); ce.delete(); eff.delete(); effT.delete(); }
+}
+
+// Page A4 blanche (200 ppp, comme un scanner d'imprimante) : le ticket garde ses vraies proportions,
+// posé en haut de la page et centré, avec une petite marge. A4 couché si le ticket est plus large que haut.
+function pageA4(canvas){
+  const portrait = canvas.height >= canvas.width;
+  const PW = portrait ? 1654 : 2339, PH = portrait ? 2339 : 1654, m = Math.round(0.03 * Math.min(PW, PH));
+  const k = Math.min((PW - 2 * m) / canvas.width, (PH - 2 * m) / canvas.height);
+  const w = Math.round(canvas.width * k), h = Math.round(canvas.height * k);
+  const out = document.createElement('canvas'); out.width = PW; out.height = PH;
+  const g = out.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, PW, PH);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, Math.round((PW - w) / 2), m, w, h);
+  return out;
+}
+
+window.Scanner = { chargerCV, detecter, redresser, ameliorer, pageA4, ordonner, proportion, REGLAGES, nettoyerBords };
 })();

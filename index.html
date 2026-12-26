@@ -313,7 +313,12 @@ async function recadrer(){ // S.im + S.coins → S.brut
 async function rendu(){ // S.brut + mode → image affichée (pas encore tournée)
   try { return commeImage(await Scanner.ameliorer(S.brut, S.mode)); } catch { return S.brut; }
 }
-async function afficherScan(){ const r = await rendu(); await montrer(await versBlob(S.rot ? tourner(r, S.rot, 2400, false) : r, 0.85)); return r; }
+// image enregistrée : le ticket remis droit, sur une page A4 blanche (comme un scanner d'imprimante)
+async function afficherScan(){
+  const r = await rendu(), t = S.rot ? tourner(r, S.rot, 2400, false) : r;
+  let page = t; try { page = Scanner.pageA4(t); } catch {}
+  await montrer(await versBlob(page, 0.88)); return r;
+}
 function boutonsMode(){ for (const b of document.querySelectorAll('#outils [data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)); }
 boutonsMode();
 for (const b of document.querySelectorAll('#outils [data-mode]')) b.addEventListener('click', async () => {
