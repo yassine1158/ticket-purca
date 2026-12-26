@@ -50,23 +50,43 @@ ul{margin:0;padding:0;list-style:none}
 ol{margin:0;padding-left:20px}ol li{margin:4px 0}
 .vide{color:var(--soft);font-size:15px}
 .hide{display:none}
+.outils{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.outils button{width:auto;flex:1 1 auto;min-height:44px;font-size:15px;padding:8px 12px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.outils button[aria-pressed=true]{background:var(--brand2);color:#fff;border-color:var(--brand2)}
+#cadre{position:fixed;inset:0;z-index:10;background:#0b0f0d;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+#cadre.hide{display:none}
+#cadre p{color:#fff;margin:0 0 8px;font-size:15px;text-align:center}
+#zone{position:relative;flex:1;min-height:0;padding:24px;display:flex;align-items:center;justify-content:center;touch-action:none}
+#zone canvas{max-width:100%;max-height:100%;display:block}
+#zone svg{position:absolute;pointer-events:none}
+.coin{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid #fff;background:rgba(235,104,52,.55);touch-action:none;cursor:grab}
+#cadre .bas{display:flex;gap:8px;margin-top:10px}
+#cadre .bas button{flex:1;min-height:50px;font-size:16px}
+#cAnnuler,#cTout{background:#26302b;color:#fff}
+#cOk{background:var(--acc);color:#fff}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
 <body>
-<header><div><h1>Ticket PURCA</h1><p>Photo du ticket → N° BC lu sur le téléphone → photo enregistrée sous ce numéro.</p></div></header>
+<header><div><h1>Ticket PURCA</h1><p>Scanner le ticket → N° BC lu sur le téléphone → scan enregistré sous ce numéro.</p></div></header>
 <main>
   <section class="card">
     <label class="shoot" for="photo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.2l1.4-2h6.8l1.4 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>
-      Photographier le ticket
+      Scanner le ticket
       <small>ou choisir une photo déjà prise</small>
       <input type="file" id="photo" accept="image/*" capture="environment">
     </label>
   </section>
 
   <section class="card hide" id="etape2">
-    <img id="apercu" alt="Photo du ticket">
+    <img id="apercu" alt="Scan du ticket">
+    <div class="outils" id="outils">
+      <button type="button" data-mode="couleur" aria-pressed="true">Scan couleur</button>
+      <button type="button" data-mode="nb" aria-pressed="false">Noir et blanc</button>
+      <button type="button" data-mode="photo" aria-pressed="false">Photo d’origine</button>
+      <button type="button" id="ajuster">Ajuster le cadre</button>
+    </div>
     <label class="l" for="bc">N° BC (nom de la photo)</label>
     <input id="bc" inputmode="numeric" autocomplete="off" placeholder="2000000…" maxlength="12">
     <p id="etat"></p>
@@ -92,12 +112,22 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
   </section>
 </main>
 
+<div id="cadre" class="hide" role="dialog" aria-label="Ajuster le cadre">
+  <p>Déplacez les 4 coins sur les coins du ticket</p>
+  <div id="zone"><canvas id="cImg"></canvas><svg id="cTrait"><polygon fill="rgba(235,104,52,.15)" stroke="#eb6834" stroke-width="2"/></svg></div>
+  <div class="bas"><button id="cAnnuler">Annuler</button><button id="cTout">Tout</button><button id="cOk">Valider</button></div>
+</div>
 <script src="tess/tesseract.min.js"></script>
+<script src="scan.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
 const BC_OK = /^20000\d{5}$/, N_OK = /^N\d{1,5}$/i;
 let jpeg = null, urlApercu = null, lecture = 0, worker = null, pret = null;
+// état du scan en cours : photo d'origine, coins, image redressée, sens, rendu choisi
+const S = { im: null, coins: null, brut: null, rot: 0, mode: (() => { try { return localStorage.getItem('mode-scan') || 'couleur'; } catch { return 'couleur'; } })() };
+const commeImage = c => { c.naturalWidth = c.width; c.naturalHeight = c.height; return c; };
+const coinsTout = im => [{ x: 0, y: 0 }, { x: im.naturalWidth, y: 0 }, { x: im.naturalWidth, y: im.naturalHeight }, { x: 0, y: im.naturalHeight }];
 
 // ---------- historique du jour (dans ce téléphone) ----------
 const cle = 'tickets-' + new Date().toLocaleDateString('fr-CA');
@@ -210,37 +240,106 @@ async function montrer(blob){
   urlApercu = URL.createObjectURL(blob); $('apercu').src = urlApercu;
 }
 
+// ---------- scan : recadrage + rendu ----------
+async function recadrer(){ // S.im + S.coins → S.brut
+  try { S.brut = commeImage(await Scanner.redresser(S.im, S.coins, 2400)); }
+  catch { S.brut = commeImage(tourner(S.im, 0, 2400, false)); }
+}
+async function rendu(){ // S.brut + mode → image affichée (pas encore tournée)
+  try { return commeImage(await Scanner.ameliorer(S.brut, S.mode)); } catch { return S.brut; }
+}
+async function afficherScan(){ const r = await rendu(); await montrer(await versBlob(S.rot ? tourner(r, S.rot, 2400, false) : r, 0.85)); return r; }
+function boutonsMode(){ for (const b of document.querySelectorAll('#outils [data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)); }
+boutonsMode();
+for (const b of document.querySelectorAll('#outils [data-mode]')) b.addEventListener('click', async () => {
+  if (!S.brut) return; S.mode = b.dataset.mode; try { localStorage.setItem('mode-scan', S.mode); } catch {}
+  boutonsMode(); await afficherScan(); verifier();
+});
+
+function afficherResultat(res){
+  const ch = $('choix'); ch.textContent = ''; ch.classList.add('hide');
+  if (res.liste.length){
+    $('bc').value = res.liste[0]; verifier();
+    if (res.sur) etat('N° BC lu. Comparez chaque chiffre avec le ticket, puis enregistrez.', 'ok');
+    else {
+      etat('Lecture incertaine : vérifiez bien chaque chiffre, ou touchez le bon numéro.', 'warn');
+      for (const x of res.liste){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); }
+      if (res.liste.length > 1) ch.classList.remove('hide');
+    }
+  } else { etat('Le N° BC n’a pas été trouvé. Tapez-le (ou reprenez le scan, plus près du haut du ticket).', 'warn'); $('bc').focus(); }
+}
+async function lire(n){
+  barre(0);
+  try {
+    const src = await rendu();
+    const res = await lireBC(src, (t, p) => { if (n === lecture){ etat(t); barre(p); } });
+    if (n !== lecture) return;
+    barre(null); S.rot = res.rot || 0;
+    await afficherScan(); afficherResultat(res);
+  } catch (err) {
+    if (n !== lecture) return;
+    barre(null); etat('Lecture automatique impossible sur ce téléphone. Tapez le N° BC.', 'warn'); $('bc').focus(); verifier();
+  }
+}
+
 $('photo').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
   if (!f) return;
   const n = ++lecture;
   $('etape2').classList.remove('hide'); $('choix').classList.add('hide'); $('bc').value = ''; jpeg = null; verifier();
-  etat('Préparation de la photo…');
+  etat('Préparation du scan…');
   let im, u;
   try { ({ im, u } = await chargerImage(f)); } catch { etat('Cette photo ne s’ouvre pas. Reprenez-la.', 'warn'); return; }
-  await montrer(await versBlob(tourner(im, 0, 2000, false), 0.85));
+  S.im = im; S.rot = 0;
+  etat('Détection des bords du ticket…');
+  let trouve = null; try { trouve = await Scanner.detecter(im); } catch {}
+  if (n !== lecture) return;
+  S.coins = trouve || coinsTout(im);
+  await recadrer(); await afficherScan();
   $('apercu').scrollIntoView({ block: 'start' });
-  barre(0);
-  try {
-    const res = await lireBC(im, (t, p) => { if (n === lecture){ etat(t); barre(p); } });
-    if (n !== lecture) return;
-    barre(null);
-    if (res.rot) await montrer(await versBlob(tourner(im, res.rot, 2000, false), 0.85)); // photo remise droite
-    URL.revokeObjectURL(u);
-    const ch = $('choix'); ch.textContent = ''; ch.classList.add('hide');
-    if (res.liste.length){
-      $('bc').value = res.liste[0]; verifier();
-      if (res.sur) etat('N° BC lu. Comparez chaque chiffre avec le ticket, puis enregistrez.', 'ok');
-      else {
-        etat('Lecture incertaine : vérifiez bien chaque chiffre, ou touchez le bon numéro.', 'warn');
-        for (const x of res.liste){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); }
-        if (res.liste.length > 1) ch.classList.remove('hide');
-      }
-    } else { etat('Le N° BC n’a pas été trouvé sur la photo. Tapez-le (ou reprenez une photo plus proche du haut du ticket).', 'warn'); $('bc').focus(); }
-  } catch (err) {
-    if (n !== lecture) return;
-    barre(null); etat('Lecture automatique impossible sur ce téléphone. Tapez le N° BC.', 'warn'); $('bc').focus(); verifier();
+  await lire(n);
+  if (n === lecture && !trouve && $('etat').className !== 'warn') etat($('etat').textContent + ' Bords non détectés : touchez « Ajuster le cadre » si besoin.', 'ok');
+});
+
+// ---------- écran « Ajuster le cadre » ----------
+const Z = { k: 1, pts: [] };
+function dessinerCadre(){
+  const cnv = $('cImg'), r = cnv.getBoundingClientRect(), zr = $('zone').getBoundingClientRect(), ox = r.left - zr.left, oy = r.top - zr.top, k = r.width / S.im.naturalWidth;
+  Z.k = k; Z.ox = ox; Z.oy = oy;
+  const svg = $('cTrait'); svg.setAttribute('width', zr.width); svg.setAttribute('height', zr.height); svg.style.left = '0'; svg.style.top = '0';
+  svg.firstElementChild.setAttribute('points', Z.pts.map(p => (ox + p.x * k) + ',' + (oy + p.y * k)).join(' '));
+  document.querySelectorAll('#zone .coin').forEach((d, i) => { d.style.left = (ox + Z.pts[i].x * k) + 'px'; d.style.top = (oy + Z.pts[i].y * k) + 'px'; });
+}
+function ouvrirCadre(){
+  if (!S.im) return;
+  const zone = $('zone'), cnv = $('cImg');
+  zone.querySelectorAll('.coin').forEach(d => d.remove());
+  const { c } = { c: tourner(S.im, 0, 1400, false) }; cnv.width = c.width; cnv.height = c.height; cnv.getContext('2d').drawImage(c, 0, 0);
+  Z.pts = S.coins.map(p => ({ ...p }));
+  $('cadre').classList.remove('hide');
+  for (let i = 0; i < 4; i++){
+    const d = document.createElement('div'); d.className = 'coin'; d.setAttribute('aria-label', 'Coin ' + (i + 1)); zone.append(d);
+    d.addEventListener('pointerdown', ev => { d.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+    d.addEventListener('pointermove', ev => {
+      if (!d.hasPointerCapture(ev.pointerId)) return;
+      const zr = zone.getBoundingClientRect(), W = S.im.naturalWidth, H = S.im.naturalHeight;
+      Z.pts[i] = { x: Math.min(W, Math.max(0, (ev.clientX - zr.left - Z.ox) / Z.k)), y: Math.min(H, Math.max(0, (ev.clientY - zr.top - Z.oy) / Z.k)) };
+      dessinerCadre();
+    });
   }
+  requestAnimationFrame(dessinerCadre);
+}
+addEventListener('resize', () => { if (!$('cadre').classList.contains('hide')) dessinerCadre(); });
+$('ajuster').addEventListener('click', ouvrirCadre);
+$('cAnnuler').addEventListener('click', () => $('cadre').classList.add('hide'));
+$('cTout').addEventListener('click', () => { Z.pts = coinsTout(S.im); dessinerCadre(); });
+$('cOk').addEventListener('click', async () => {
+  $('cadre').classList.add('hide');
+  const p = Z.pts, s4 = p.map(q => q.x + q.y), d4 = p.map(q => q.y - q.x); // remet les coins dans l'ordre
+  S.coins = [p[s4.indexOf(Math.min(...s4))], p[d4.indexOf(Math.min(...d4))], p[s4.indexOf(Math.max(...s4))], p[d4.indexOf(Math.max(...d4))]];
+  etat('Nouveau cadrage…'); await recadrer();
+  if (BC_OK.test($('bc').value.trim())){ await afficherScan(); verifier(); etat('Cadre ajusté. Vérifiez le N° BC, puis enregistrez.', 'ok'); }
+  else await lire(++lecture); // pas encore de N° BC : on relit
 });
 
 // ---------- enregistrement ----------
@@ -271,6 +370,7 @@ $('copier').addEventListener('click', async () => {
 
 // prépare le moteur en avance, et garde l'app hors ligne
 if (window.Tesseract) setTimeout(() => moteur().catch(() => {}), 500);
+if (window.Scanner) setTimeout(() => Scanner.chargerCV().catch(() => {}), 1500);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
