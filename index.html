@@ -94,6 +94,8 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
 #zone canvas{max-width:100%;max-height:100%;display:block}
 #zone svg{position:absolute;pointer-events:none}
 .coin{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid #fff;background:rgba(235,104,52,.55);touch-action:none;cursor:grab}
+#loupe{position:fixed;left:0;top:0;width:120px;height:120px;box-sizing:border-box;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 16px rgba(0,0,0,.55);background:#0b0f0d;pointer-events:none;z-index:11;display:none}
+#loupe.on{display:block}
 #cadre .bas{display:flex;gap:8px;margin-top:10px}
 #cadre .bas button{flex:1;min-height:50px;font-size:16px}
 #cAnnuler,#cTout{background:#26302b;color:#fff}
@@ -157,6 +159,7 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
 <div id="cadre" class="hide" role="dialog" aria-label="Rogner">
   <p>Déplacez les 4 coins sur les coins du ticket</p>
   <div id="zone"><canvas id="cImg"></canvas><svg id="cTrait"><polygon fill="rgba(235,104,52,.15)" stroke="#eb6834" stroke-width="2"/></svg></div>
+  <canvas id="loupe" aria-hidden="true"></canvas>
   <div class="bas"><button id="cAnnuler">Annuler</button><button id="cTout">Tout</button><button id="cOk">Valider</button></div>
 </div>
 <div id="cam" class="hide" role="dialog" aria-label="Scanner le ticket">
@@ -440,8 +443,29 @@ function dessinerCadre(){
   svg.firstElementChild.setAttribute('points', Z.pts.map(p => (ox + p.x * k) + ',' + (oy + p.y * k)).join(' '));
   document.querySelectorAll('#zone .coin').forEach((d, i) => { d.style.left = (ox + Z.pts[i].x * k) + 'px'; d.style.top = (oy + Z.pts[i].y * k) + 'px'; });
 }
+// loupe : le coin tiré, grossi ×2,5, avec une croix ; au-dessus du doigt, ou sur le côté opposé en haut de l'écran
+// (jamais dessous : la main arrive par le bas et la cacherait)
+const LOUPE = 120;
+function montrerLoupe(i, fx, fy){
+  const l = $('loupe'), cnv = $('cImg'), n = Math.round(LOUPE * Math.min(3, devicePixelRatio || 1));
+  if (l.width !== n){ l.width = n; l.height = n; }
+  const c = l.getContext('2d'), kc = cnv.width / S.im.naturalWidth, p = Z.pts[i], sw = LOUPE / 2.5 / Z.k * kc;
+  c.fillStyle = '#0b0f0d'; c.fillRect(0, 0, n, n); c.imageSmoothingQuality = 'high';
+  c.drawImage(cnv, p.x * kc - sw / 2, p.y * kc - sw / 2, sw, sw, 0, 0, n, n);
+  const m = n / 2, b = n * 0.13; c.lineCap = 'round';
+  for (const [col, w] of [['#fff', n * 0.025], ['#eb6834', n * 0.011]]){
+    c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(m - b, m); c.lineTo(m + b, m); c.moveTo(m, m - b); c.lineTo(m, m + b); c.stroke();
+  }
+  const haut = parseFloat(getComputedStyle($('cadre')).paddingTop) || 10, vw = innerWidth, vh = innerHeight, D = LOUPE;
+  let x = fx - D / 2, y = fy - 90 - D / 2;
+  if (y < haut){ x = fx < vw / 2 ? fx + 50 : fx - 50 - D; y = fy - D / 2; }
+  x = Math.min(vw - D - 6, Math.max(6, x)); y = Math.min(vh - D - 6, Math.max(haut, y));
+  l.style.transform = 'translate(' + x + 'px,' + y + 'px)'; l.classList.add('on');
+}
+const cacherLoupe = () => $('loupe').classList.remove('on');
 function ouvrirCadre(){
   if (!S.im) return;
+  cacherLoupe();
   const zone = $('zone'), cnv = $('cImg');
   zone.querySelectorAll('.coin').forEach(d => d.remove());
   const { c } = { c: tourner(S.im, 0, 1400, false) }; cnv.width = c.width; cnv.height = c.height; cnv.getContext('2d').drawImage(c, 0, 0);
@@ -449,12 +473,13 @@ function ouvrirCadre(){
   $('cadre').classList.remove('hide');
   for (let i = 0; i < 4; i++){
     const d = document.createElement('div'); d.className = 'coin'; d.setAttribute('aria-label', 'Coin ' + (i + 1)); zone.append(d);
-    d.addEventListener('pointerdown', ev => { d.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+    d.addEventListener('pointerdown', ev => { d.setPointerCapture(ev.pointerId); ev.preventDefault(); montrerLoupe(i, ev.clientX, ev.clientY); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) d.addEventListener(t, cacherLoupe);
     d.addEventListener('pointermove', ev => {
       if (!d.hasPointerCapture(ev.pointerId)) return;
       const zr = zone.getBoundingClientRect(), W = S.im.naturalWidth, H = S.im.naturalHeight;
       Z.pts[i] = { x: Math.min(W, Math.max(0, (ev.clientX - zr.left - Z.ox) / Z.k)), y: Math.min(H, Math.max(0, (ev.clientY - zr.top - Z.oy) / Z.k)) };
-      dessinerCadre();
+      dessinerCadre(); montrerLoupe(i, ev.clientX, ev.clientY);
     });
   }
   requestAnimationFrame(dessinerCadre);
