@@ -23,9 +23,36 @@ h1{font-size:30px;line-height:1.05;margin:0 0 4px;font-weight:800}
 header p{margin:0;opacity:.9;font-size:15px}
 main{padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.shoot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:170px;border:2px dashed var(--brand2);border-radius:14px;color:var(--brand2);font-weight:800;font-size:20px;cursor:pointer;text-align:center;padding:16px}
-.shoot svg{width:60px;height:60px}
-.shoot small{font-weight:400;font-size:14px;color:var(--soft)}
+.shoot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:170px;border:0;border-radius:14px;background:var(--brand2);color:#fff;font-weight:800;font-size:21px;cursor:pointer;text-align:center;padding:18px;width:100%}
+.shoot svg{width:58px;height:58px}
+.shoot small{font-weight:500;font-size:14px;opacity:.9}
+.autres{display:flex;gap:8px;margin-top:10px}
+.autres label{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:46px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-weight:600;font-size:15px;cursor:pointer}
+.autres label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+#camErreur{margin:10px 0 0;font-size:15px}
+body.cam-ouverte{overflow:hidden}
+#cam{position:fixed;inset:0;z-index:20;background:#000;color:#fff}
+#cam.hide{display:none}
+#camZone{position:absolute;left:0;right:0;top:calc(60px + env(safe-area-inset-top));bottom:calc(122px + env(safe-area-inset-bottom))}
+#camVideo{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+#camTrace{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cam-haut{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;background:rgba(0,0,0,.6);z-index:2}
+#camAide{flex:1;margin:0;text-align:center;font-weight:700;font-size:16px;line-height:1.25}
+.cam-haut button{width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:20px;flex:none}
+#camLampe[aria-pressed=true]{background:#ffd54a;color:#222}
+.cam-bas{position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px calc(16px + env(safe-area-inset-bottom));background:rgba(0,0,0,.6);z-index:2}
+#camImporter,#camAuto{width:92px;min-height:44px;border-radius:22px;background:rgba(255,255,255,.16);color:#fff;font:700 15px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:0 8px;cursor:pointer;border:0}
+#camAuto[aria-pressed=true]{background:#2ecc71;color:#05230f}
+#camDeclencheur{position:relative;width:84px;height:84px;min-height:84px;padding:0;border-radius:50%;background:transparent;flex:none}
+#camDeclencheur svg{position:absolute;inset:0;width:84px;height:84px;transform:rotate(-90deg)}
+#camDeclencheur circle{fill:none;stroke-width:6}
+#camDeclencheur .fond{stroke:rgba(255,255,255,.9);stroke-width:4}
+#camProg{stroke:#2ecc71;stroke-linecap:round}
+#camDeclencheur span{position:absolute;inset:12px;border-radius:50%;background:#fff;transition:transform .1s}
+#camDeclencheur:active span{transform:scale(.9)}
+#camFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3}
+#camFlash.go{animation:flash .4s ease-out}
+@keyframes flash{from{opacity:.9}to{opacity:0}}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 img#apercu{width:100%;max-height:48vh;object-fit:contain;border-radius:10px;background:#000;display:block}
 label.l{display:block;font-weight:600;margin:14px 0 6px}
@@ -64,19 +91,23 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
 #cadre .bas button{flex:1;min-height:50px;font-size:16px}
 #cAnnuler,#cTout{background:#26302b;color:#fff}
 #cOk{background:var(--acc);color:#fff}
-@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}#camFlash.go{animation:none}}
 </style>
 </head>
 <body>
 <header><div><h1>Ticket PURCA</h1><p>Scanner le ticket → N° BC lu sur le téléphone → scan enregistré sous ce numéro.</p></div></header>
 <main>
   <section class="card">
-    <label class="shoot" for="photo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.2l1.4-2h6.8l1.4 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>
+    <button type="button" class="shoot" id="scanner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
       Scanner le ticket
-      <small>ou choisir une photo déjà prise</small>
-      <input type="file" id="photo" accept="image/*" capture="environment">
-    </label>
+      <small>Le cadre suit le ticket, la photo se prend toute seule</small>
+    </button>
+    <div class="autres">
+      <label for="importer">Importer une photo<input type="file" id="importer" accept="image/*"></label>
+      <label for="photo">Appareil photo iPhone<input type="file" id="photo" accept="image/*" capture="environment"></label>
+    </div>
+    <p id="camErreur" class="warn hide" role="alert"></p>
   </section>
 
   <section class="card hide" id="etape2">
@@ -93,7 +124,7 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
     <div class="bar hide" id="bar"><i></i></div>
     <div class="choix hide" id="choix"></div>
     <button id="save" disabled>Enregistrer la photo</button>
-    <button class="sec" id="again">Reprendre une photo</button>
+    <button class="sec" id="again">Scanner à nouveau</button>
   </section>
 
   <section class="card">
@@ -117,8 +148,23 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
   <div id="zone"><canvas id="cImg"></canvas><svg id="cTrait"><polygon fill="rgba(235,104,52,.15)" stroke="#eb6834" stroke-width="2"/></svg></div>
   <div class="bas"><button id="cAnnuler">Annuler</button><button id="cTout">Tout</button><button id="cOk">Valider</button></div>
 </div>
+<div id="cam" class="hide" role="dialog" aria-label="Scanner le ticket">
+  <div id="camZone"><video id="camVideo" playsinline muted autoplay></video><canvas id="camTrace" aria-hidden="true"></canvas></div>
+  <div id="camFlash" aria-hidden="true"></div>
+  <div class="cam-haut">
+    <button type="button" id="camFermer" aria-label="Fermer la caméra">✕</button>
+    <p id="camAide" aria-live="polite">Ouverture de la caméra…</p>
+    <button type="button" id="camLampe" class="hide" aria-label="Lampe" aria-pressed="false">⚡</button>
+  </div>
+  <div class="cam-bas">
+    <label id="camImporter" for="importer">Importer</label>
+    <button type="button" id="camDeclencheur" aria-label="Prendre la photo"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="fond" cx="42" cy="42" r="38"/><circle id="camProg" cx="42" cy="42" r="38" stroke-dasharray="0 239"/></svg><span></span></button>
+    <button type="button" id="camAuto" aria-pressed="true">Auto</button>
+  </div>
+</div>
 <script src="tess/tesseract.min.js"></script>
 <script src="scan.js"></script>
+<script src="camera.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -164,12 +210,12 @@ function bcDans(t){
 function chargerImage(file){
   return new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => ok({ im, u }); im.onerror = () => { URL.revokeObjectURL(u); ko(new Error('image')); }; im.src = u; });
 }
-// image tournée de rot degrés, réduite à max px ; rouge=true : garde le canal rouge (l'encre bleue y devient noire)
-function tourner(im, rot, max, rouge){
+// image tournée de rot degrés, réduite à max px (agrandie jusqu'à max si agrandir) ; rouge=true : garde le canal rouge (l'encre bleue y devient noire)
+function tourner(im, rot, max, rouge, agrandir){
   const W = im.naturalWidth, H = im.naturalHeight, sw = rot % 180 ? H : W, sh = rot % 180 ? W : H;
-  const k = Math.min(1, max / Math.max(sw, sh));
+  const k = agrandir ? max / Math.max(sw, sh) : Math.min(1, max / Math.max(sw, sh));
   const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-  const g = c.getContext('2d');
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
   g.translate(c.width / 2, c.height / 2); g.rotate(rot * Math.PI / 180); g.drawImage(im, -W * k / 2, -H * k / 2, W * k, H * k);
   if (rouge){ g.setTransform(1, 0, 0, 1, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data; for (let i = 0; i < a.length; i += 4) a[i + 1] = a[i + 2] = a[i]; g.putImageData(d, 0, 0); }
   return c;
@@ -177,26 +223,45 @@ function tourner(im, rot, max, rouge){
 const versBlob = (c, q) => new Promise(ok => c.toBlob(ok, 'image/jpeg', q));
 
 function mots(r){ const out = []; for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const li of pa.lines || []) for (const w of li.words || []) out.push(w); return out; }
+// mot qui contient un N° BC ; à défaut la ligne (l'OCR coupe parfois le numéro en deux mots : « 2000000 819 »)
+function bcMot(r){
+  const m = mots(r).find(x => bcDans(x.text)); if (m) return m;
+  for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const li of pa.lines || []) if (bcDans(li.text)) return li;
+  return null;
+}
 
 // 1) trouve le sens de la photo et l'endroit du N° BC ; 2) zoome dessus et le lit plusieurs fois ; 3) garde la lecture majoritaire
-async function lireBC(im, etape){
+async function lireBC(im, etape, cadre){
   const w = await moteur();
   await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
   const ordre = im.naturalWidth > im.naturalHeight ? [90, 270, 0, 180] : [0, 180, 90, 270];
   let trouve = null, secours = '';
   for (let i = 0; i < ordre.length && !trouve; i++){
     const rot = ordre[i]; etape('Recherche du N° BC… (' + (i + 1) + '/4)', i / 8);
-    const c = tourner(im, rot, 2400, true);
+    const c = tourner(im, rot, 2400, true, true); // une capture vidéo plus petite est agrandie : le texte reste lisible
     const r = await w.recognize(c, {}, { blocks: true, text: true });
-    const m = mots(r).find(x => bcDans(x.text));
+    const m = bcMot(r);
     if (m) trouve = { rot, c, bbox: m.bbox, lu: bcDans(m.text) };
     else if (!secours) secours = bcDans(r.data.text || '');
     if (!trouve && !secours){ // le numéro est en haut du ticket : on relit la bande du haut, agrandie
       const h = Math.round(c.height * 0.28), z = Math.max(2, 3200 / c.width), band = document.createElement('canvas'); band.width = Math.round(c.width * z); band.height = Math.round(h * z);
       band.getContext('2d').drawImage(c, 0, 0, c.width, h, 0, 0, band.width, band.height);
       const r2 = await w.recognize(band, {}, { blocks: true, text: true });
-      const m2 = mots(r2).find(x => bcDans(x.text));
+      const m2 = bcMot(r2);
       if (m2) trouve = { rot, c, lu: bcDans(m2.text), bbox: { x0: m2.bbox.x0 / z, x1: m2.bbox.x1 / z, y0: m2.bbox.y0 / z, y1: m2.bbox.y1 / z } };
+    }
+  }
+  // ticket bien recadré : le N° BC est toujours en haut, vers le milieu (à droite de « N° BC ») → lecture ciblée de cette zone
+  if (!trouve && cadre){ // aussi quand seule la lecture de secours a donné un numéro : la lecture précise pourra voter
+    const sens = im.naturalWidth > im.naturalHeight ? [90, 270] : [0, 180];
+    for (let i = 0; i < sens.length && !trouve; i++){
+      const rot = sens[i]; etape('Lecture ciblée du N° BC… (' + (i + 1) + '/2)', 0.5 + i * 0.05);
+      const c = tourner(im, rot, 2400, true, true), x0 = c.width * 0.36, y0 = 0, cw = c.width * 0.38, ch = c.height * 0.14, z = 640 / ch;
+      const band = document.createElement('canvas'); band.width = Math.round(cw * z); band.height = Math.round(ch * z);
+      const g = band.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, x0, y0, cw, ch, 0, 0, band.width, band.height);
+      const r3 = await w.recognize(band, {}, { blocks: true, text: true });
+      const m3 = bcMot(r3);
+      if (m3) trouve = { rot, c, lu: bcDans(m3.text), bbox: { x0: x0 + m3.bbox.x0 / z, x1: x0 + m3.bbox.x1 / z, y0: y0 + m3.bbox.y0 / z, y1: y0 + m3.bbox.y1 / z } };
     }
   }
   if (!trouve) return secours ? { liste: [secours], sur: false, rot: null } : { liste: [], rot: null };
@@ -258,21 +323,25 @@ for (const b of document.querySelectorAll('#outils [data-mode]')) b.addEventList
 
 function afficherResultat(res){
   const ch = $('choix'); ch.textContent = ''; ch.classList.add('hide');
+  // image de caméra en direct de faible résolution : la photo de l'appareil iPhone est plus nette
+  const video = S.source === 'camera' && S.im.naturalWidth * S.im.naturalHeight < 6e6;
   if (res.liste.length){
     $('bc').value = res.liste[0]; verifier();
     if (res.sur) etat('N° BC lu. Comparez chaque chiffre avec le ticket, puis enregistrez.', 'ok');
     else {
-      etat('Lecture incertaine : vérifiez bien chaque chiffre, ou touchez le bon numéro.', 'warn');
+      etat('Lecture incertaine : vérifiez bien chaque chiffre, ou touchez le bon numéro.' + (video ? ' En cas de doute, utilisez « Appareil photo iPhone » (photo plus nette).' : ''), 'warn');
       for (const x of res.liste){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); }
       if (res.liste.length > 1) ch.classList.remove('hide');
     }
-  } else { etat('Le N° BC n’a pas été trouvé. Tapez-le (ou reprenez le scan, plus près du haut du ticket).', 'warn'); $('bc').focus(); }
+  } else {
+    etat(video ? 'Le N° BC n’a pas été lu sur l’image de la caméra. Tapez-le, ou utilisez « Appareil photo iPhone » (photo plus nette).' : 'Le N° BC n’a pas été trouvé. Tapez-le (ou reprenez le scan, plus près du haut du ticket).', 'warn'); $('bc').focus();
+  }
 }
 async function lire(n){
   barre(0);
   try {
     const src = await rendu();
-    const res = await lireBC(src, (t, p) => { if (n === lecture){ etat(t); barre(p); } });
+    const res = await lireBC(src, (t, p) => { if (n === lecture){ etat(t); barre(p); } }, S.auto);
     if (n !== lecture) return;
     barre(null); S.rot = res.rot || 0;
     await afficherScan(); afficherResultat(res);
@@ -282,24 +351,46 @@ async function lire(n){
   }
 }
 
-$('photo').addEventListener('change', async e => {
-  const f = e.target.files && e.target.files[0]; e.target.value = '';
-  if (!f) return;
+// im : photo ou capture (naturalWidth/naturalHeight) ; coinsLive : cadre trouvé par la caméra en direct
+async function traiterImage(im, coinsLive, source){
   const n = ++lecture;
+  S.source = source || 'photo';
+  $('camErreur').classList.add('hide'); $('again').textContent = 'Scanner à nouveau';
   $('etape2').classList.remove('hide'); $('choix').classList.add('hide'); $('bc').value = ''; jpeg = null; verifier();
-  etat('Préparation du scan…');
-  let im, u;
-  try { ({ im, u } = await chargerImage(f)); } catch { etat('Cette photo ne s’ouvre pas. Reprenez-la.', 'warn'); return; }
   S.im = im; S.rot = 0;
-  etat('Détection des bords du ticket…');
-  let trouve = null; try { trouve = await Scanner.detecter(im); } catch {}
+  etat('Recadrage automatique…');
+  let det = null; try { det = await Scanner.detecter(im); } catch {}
   if (n !== lecture) return;
-  S.coins = trouve || coinsTout(im);
+  // le cadre de la caméra (4 vrais bords) passe avant un cadre incomplet trouvé après coup
+  S.coins = det && (det.complet || !coinsLive) ? det.coins : coinsLive || (det && det.coins) || coinsTout(im);
+  S.auto = !!(det || coinsLive);
   await recadrer(); await afficherScan();
   $('apercu').scrollIntoView({ block: 'start' });
   await lire(n);
-  if (n === lecture && !trouve && $('etat').className !== 'warn') etat($('etat').textContent + ' Bords non détectés : touchez « Ajuster le cadre » si besoin.', 'ok');
-});
+  if (n === lecture && !S.auto && $('etat').className !== 'warn') etat($('etat').textContent + ' Bords non détectés : touchez « Ajuster le cadre » si besoin.', 'ok');
+}
+async function depuisFichier(e){
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  let im; try { ({ im } = await chargerImage(f)); } catch { $('etape2').classList.remove('hide'); etat('Cette photo ne s’ouvre pas. Reprenez-la.', 'warn'); return; }
+  await traiterImage(im, null);
+}
+$('photo').addEventListener('change', depuisFichier);
+$('importer').addEventListener('change', depuisFichier);
+async function scanner(){
+  const err = $('camErreur'); err.classList.add('hide');
+  if (!window.Camera){ $('photo').click(); return; }
+  let r;
+  try { r = await Camera.ouvrir(); }
+  catch (e){
+    err.textContent = e && e.code === 'refus'
+      ? 'La caméra est bloquée pour cette app. Autorisez-la (Réglages › Safari › Caméra), ou utilisez « Appareil photo iPhone » ci-dessus.'
+      : 'Caméra en direct indisponible sur ce téléphone : utilisez « Appareil photo iPhone » ci-dessus.';
+    err.classList.remove('hide'); return;
+  }
+  if (r && r.image) await traiterImage(commeImage(r.image), r.coins, 'camera');
+}
+$('scanner').addEventListener('click', scanner);
 
 // ---------- écran « Ajuster le cadre » ----------
 const Z = { k: 1, pts: [] };
@@ -358,9 +449,10 @@ $('save').addEventListener('click', async () => {
   h.push({ nom: nom.replace('.jpg', ''), heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) });
   ecrireHist(h); afficherHist();
   etat('✅ ' + nom + ' prêt. Ticket suivant ?', 'ok');
+  $('again').textContent = 'Scanner le ticket suivant';
 });
 
-$('again').addEventListener('click', () => $('photo').click());
+$('again').addEventListener('click', scanner);
 $('copier').addEventListener('click', async () => {
   const txt = lireHist().map(x => x.nom + '\t' + x.heure).join('\n');
   try { await navigator.clipboard.writeText(txt); $('copier').textContent = 'Liste copiée ✅'; }
@@ -370,8 +462,15 @@ $('copier').addEventListener('click', async () => {
 
 // prépare le moteur en avance, et garde l'app hors ligne
 if (window.Tesseract) setTimeout(() => moteur().catch(() => {}), 500);
-if (window.Scanner) setTimeout(() => Scanner.chargerCV().catch(() => {}), 1500);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (window.Scanner) setTimeout(() => Scanner.chargerCV().catch(() => {}), 800);
+if ('serviceWorker' in navigator && location.protocol === 'https:'){
+  // nouvelle version installée : la page se recharge une fois d'elle-même, sauf pendant un scan
+  const avait = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (avait && !S.im && !document.body.classList.contains('cam-ouverte')) location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 }
 </script>
 </body>
