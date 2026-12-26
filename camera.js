@@ -33,6 +33,27 @@ function attendreVideo(v){
   });
 }
 
+// demande à la caméra sa plus grande image quand elle peut faire nettement mieux (iPhone : 4032 × 3024) ;
+// on attend la nouvelle taille de la vidéo avant de chercher le ticket ; ne lève jamais d'erreur
+async function meilleureResolution(piste, v){
+  try {
+    if (!piste || !piste.getCapabilities || !piste.applyConstraints) return;
+    const cap = piste.getCapabilities() || {}, cur = (piste.getSettings && piste.getSettings()) || {};
+    const W = cap.width && cap.width.max, H = cap.height && cap.height.max; if (!W || !H) return;
+    const aire = (cur.width || (v && v.videoWidth) || 0) * (cur.height || (v && v.videoHeight) || 0);
+    if (aire && W * H < 1.2 * aire) return;
+    // déjà ouverte en demandant au moins cette taille (cas normal de l'iPhone) : redemander ne changerait rien
+    const dem = (piste.getConstraints && piste.getConstraints()) || {}, val = c => typeof c === 'number' ? c : c && (c.ideal || c.exact); // 4032 ou { ideal: 4032 }
+    const iw = val(dem.width), ih = val(dem.height);
+    if (iw && ih && W * H <= iw * ih) return;
+    const taille = (a, b) => [a || 0, b || 0].sort((x, y) => x - y).join('x'), avant = taille(cur.width, cur.height);
+    await Promise.race([piste.applyConstraints({ width: { ideal: W }, height: { ideal: H } }), new Promise(r => setTimeout(r, 2500))]);
+    const apres = (piste.getSettings && piste.getSettings()) || {}, t1 = taille(apres.width, apres.height);
+    if (!v || t1 === avant || taille(v.videoWidth, v.videoHeight) === t1) return; // pas de changement, ou déjà affiché
+    await new Promise(r => { const t = setTimeout(r, 1200); v.addEventListener('resize', () => { clearTimeout(t); r(); }, { once: true }); });
+  } catch {}
+}
+
 function fermer(res){
   if (!st) return;
   const s = st; st = null; s.actif = false;
@@ -60,6 +81,8 @@ function ouvrir(){
         const v = $('camVideo'); v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = f;
         await v.play().catch(() => {});
         await attendreVideo(v);
+        if (st !== s) return;
+        await meilleureResolution(s.piste, v);
         if (st !== s) return;
         try { const cap = s.piste.getCapabilities ? s.piste.getCapabilities() : null; $('camLampe').classList.toggle('hide', !(cap && cap.torch)); } catch {}
         aide('Cadrez tout le ticket');
