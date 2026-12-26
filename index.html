@@ -116,36 +116,82 @@ afficherHist();
 
 // ---------- lecture du texte (sur le téléphone, sans internet) ----------
 function moteur(){
-  if (!pret) pret = Tesseract.createWorker('eng', 1, {
-    workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess/lang', gzip: true,
-    logger: m => { if (m.status === 'recognizing text') barre(m.progress); }
-  }).then(w => (worker = w)).catch(e => { pret = null; throw e; });
+  if (!pret) pret = Tesseract.createWorker('eng', 1, { workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess/lang', gzip: true })
+    .then(w => (worker = w)).catch(e => { pret = null; throw e; });
   return pret;
 }
 function barre(p){ const b = $('bar'); b.classList.toggle('hide', p == null); b.firstElementChild.style.width = Math.round((p || 0) * 100) + '%'; }
 
-// cherche les N° BC dans le texte lu (accepte espaces, O lu à la place de 0)
-function trouverBC(txt){
-  const propre = txt.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
-  const vus = new Map();
-  for (const m of propre.matchAll(/2[\s.\-]?0[\s.\-]?0[\s.\-]?0[\s.\-]?0(?:[\s.\-]?\d){5}/g)){
-    const n = m[0].replace(/\D/g, '');
-    if (BC_OK.test(n)) vus.set(n, (vus.get(n) || 0) + 1);
-  }
-  return [...vus.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+// corrige les confusions courantes de lecture (O/0, B/8, S/5…) puis cherche un N° BC
+function nettoyer(t){ return t.replace(/[OoDQ]/g, '0').replace(/[Il|!]/g, '1').replace(/B/g, '8').replace(/[Ss]/g, '5').replace(/[gq]/g, '9').replace(/Z/g, '2'); }
+function bcDans(t){
+  const m = nettoyer(t).match(/2[\s.\-]?0[\s.\-]?0[\s.\-]?0[\s.\-]?0(?:[\s.\-]?\d){5}/);
+  if (!m) return '';
+  const n = m[0].replace(/\D/g, ''); return BC_OK.test(n) ? n : '';
 }
 
 // ---------- outils image ----------
 function chargerImage(file){
   return new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => ok({ im, u }); im.onerror = () => { URL.revokeObjectURL(u); ko(new Error('image')); }; im.src = u; });
 }
-function dessiner(im, max, gris){
-  const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
-  const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-  const g = c.getContext('2d'); if (gris) g.filter = 'grayscale(1) contrast(1.4)';
-  g.drawImage(im, 0, 0, c.width, c.height); return c;
+// image tournée de rot degrés, réduite à max px ; rouge=true : garde le canal rouge (l'encre bleue y devient noire)
+function tourner(im, rot, max, rouge){
+  const W = im.naturalWidth, H = im.naturalHeight, sw = rot % 180 ? H : W, sh = rot % 180 ? W : H;
+  const k = Math.min(1, max / Math.max(sw, sh));
+  const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  const g = c.getContext('2d');
+  g.translate(c.width / 2, c.height / 2); g.rotate(rot * Math.PI / 180); g.drawImage(im, -W * k / 2, -H * k / 2, W * k, H * k);
+  if (rouge){ g.setTransform(1, 0, 0, 1, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data; for (let i = 0; i < a.length; i += 4) a[i + 1] = a[i + 2] = a[i]; g.putImageData(d, 0, 0); }
+  return c;
 }
 const versBlob = (c, q) => new Promise(ok => c.toBlob(ok, 'image/jpeg', q));
+
+function mots(r){ const out = []; for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const li of pa.lines || []) for (const w of li.words || []) out.push(w); return out; }
+
+// 1) trouve le sens de la photo et l'endroit du N° BC ; 2) zoome dessus et le lit plusieurs fois ; 3) garde la lecture majoritaire
+async function lireBC(im, etape){
+  const w = await moteur();
+  await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
+  const ordre = im.naturalWidth > im.naturalHeight ? [90, 270, 0, 180] : [0, 180, 90, 270];
+  let trouve = null, secours = '';
+  for (let i = 0; i < ordre.length && !trouve; i++){
+    const rot = ordre[i]; etape('Recherche du N° BC… (' + (i + 1) + '/4)', i / 8);
+    const c = tourner(im, rot, 2400, true);
+    const r = await w.recognize(c, {}, { blocks: true, text: true });
+    const m = mots(r).find(x => bcDans(x.text));
+    if (m) trouve = { rot, c, bbox: m.bbox, lu: bcDans(m.text) };
+    else if (!secours) secours = bcDans(r.data.text || '');
+    if (!trouve && !secours){ // le numéro est en haut du ticket : on relit la bande du haut, agrandie
+      const h = Math.round(c.height * 0.28), z = Math.max(2, 3200 / c.width), band = document.createElement('canvas'); band.width = Math.round(c.width * z); band.height = Math.round(h * z);
+      band.getContext('2d').drawImage(c, 0, 0, c.width, h, 0, 0, band.width, band.height);
+      const r2 = await w.recognize(band, {}, { blocks: true, text: true });
+      const m2 = mots(r2).find(x => bcDans(x.text));
+      if (m2) trouve = { rot, c, lu: bcDans(m2.text), bbox: { x0: m2.bbox.x0 / z, x1: m2.bbox.x1 / z, y0: m2.bbox.y0 / z, y1: m2.bbox.y1 / z } };
+    }
+  }
+  if (!trouve) return secours ? { liste: [secours], sur: false, rot: null } : { liste: [], rot: null };
+
+  // zoom sur le numéro, en pleine résolution
+  etape('Lecture précise du numéro…', 0.6);
+  const full = tourner(im, trouve.rot, 99999, true), s = full.width / trouve.c.width, bb = trouve.bbox;
+  const px = (bb.x1 - bb.x0) * 0.15, py = (bb.y1 - bb.y0) * 0.6;
+  const x0 = Math.max(0, (bb.x0 - px) * s), y0 = Math.max(0, (bb.y0 - py) * s), cw = (bb.x1 - bb.x0 + 2 * px) * s, ch = (bb.y1 - bb.y0 + 2 * py) * s;
+  await w.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
+  const votes = { [trouve.lu]: 1 }; let k = 0;
+  for (const h of [48, 64, 80, 100]) for (const flou of [0, 1, 2]) for (const seuil of [0, 1]){
+    etape('Lecture précise du numéro…', 0.6 + 0.4 * (k++ / 24));
+    const z = h / ch, c2 = document.createElement('canvas'); c2.width = Math.round(cw * z) + 40; c2.height = h + 40;
+    const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c2.width, c2.height);
+    if (flou) g.filter = 'blur(' + (flou * h / 64).toFixed(2) + 'px)';
+    g.drawImage(full, x0, y0, cw, ch, 20, 20, cw * z, h); g.filter = 'none';
+    if (seuil){ const d = g.getImageData(0, 0, c2.width, c2.height), a = d.data; let mn = 255, mx = 0; for (let i = 0; i < a.length; i += 4){ if (a[i] < mn) mn = a[i]; if (a[i] > mx) mx = a[i]; } const t = (mn + mx) / 2; for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] < t ? 0 : 255; g.putImageData(d, 0, 0); }
+    try { const r = await w.recognize(c2); const n = (r.data.text || '').replace(/\D/g, '').match(/20000\d{5}/); if (n) votes[n[0]] = (votes[n[0]] || 0) + 1; } catch {}
+  }
+  await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
+  const tri = Object.entries(votes).sort((a, b) => b[1] - a[1]), total = tri.reduce((t, x) => t + x[1], 0);
+  const sur = tri[0][1] / total >= 0.6 && (!tri[1] || tri[0][1] >= 3 * tri[1][1]);
+  return { liste: tri.slice(0, 3).map(x => x[0]), sur, rot: trouve.rot };
+}
 
 function etat(txt, cls){ const p = $('etat'); p.className = cls || ''; p.textContent = txt; }
 function nomFichier(){ const v = $('bc').value.trim().toUpperCase(); return v ? v + '.jpg' : ''; }
@@ -159,6 +205,10 @@ $('bc').addEventListener('input', () => {
   if (!verifier()) etat($('bc').value.trim() ? 'Un N° BC a 10 chiffres et commence par 20000 (ou N + n° de livraison).' : '', 'warn');
   else etat('Comparez avec le ticket, puis enregistrez.', 'ok');
 });
+async function montrer(blob){
+  jpeg = blob; if (urlApercu) URL.revokeObjectURL(urlApercu);
+  urlApercu = URL.createObjectURL(blob); $('apercu').src = urlApercu;
+}
 
 $('photo').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
@@ -168,23 +218,25 @@ $('photo').addEventListener('change', async e => {
   etat('Préparation de la photo…');
   let im, u;
   try { ({ im, u } = await chargerImage(f)); } catch { etat('Cette photo ne s’ouvre pas. Reprenez-la.', 'warn'); return; }
-  jpeg = await versBlob(dessiner(im, 2000, false), 0.85);
-  if (urlApercu) URL.revokeObjectURL(urlApercu);
-  urlApercu = URL.createObjectURL(jpeg); $('apercu').src = urlApercu; URL.revokeObjectURL(u);
+  await montrer(await versBlob(tourner(im, 0, 2000, false), 0.85));
   $('apercu').scrollIntoView({ block: 'start' });
-  etat('Lecture du N° BC sur le ticket…'); barre(0);
+  barre(0);
   try {
-    const w = await moteur();
-    const r = await w.recognize(dessiner(im, 2200, true));
+    const res = await lireBC(im, (t, p) => { if (n === lecture){ etat(t); barre(p); } });
     if (n !== lecture) return;
     barre(null);
-    const liste = trouverBC(r.data.text || '');
-    if (liste.length){
-      $('bc').value = liste[0]; verifier();
-      etat(liste.length > 1 ? 'Plusieurs numéros trouvés : touchez le bon, ou corrigez.' : 'N° BC lu. Comparez chaque chiffre avec le ticket, puis enregistrez.', liste.length > 1 ? 'warn' : 'ok');
-      const ch = $('choix'); ch.textContent = '';
-      if (liste.length > 1){ for (const x of liste.slice(0, 4)){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); } ch.classList.remove('hide'); }
-    } else { etat('Le N° BC n’a pas été trouvé sur la photo. Tapez-le (ou reprenez une photo plus nette, bien droite).', 'warn'); $('bc').focus(); }
+    if (res.rot) await montrer(await versBlob(tourner(im, res.rot, 2000, false), 0.85)); // photo remise droite
+    URL.revokeObjectURL(u);
+    const ch = $('choix'); ch.textContent = ''; ch.classList.add('hide');
+    if (res.liste.length){
+      $('bc').value = res.liste[0]; verifier();
+      if (res.sur) etat('N° BC lu. Comparez chaque chiffre avec le ticket, puis enregistrez.', 'ok');
+      else {
+        etat('Lecture incertaine : vérifiez bien chaque chiffre, ou touchez le bon numéro.', 'warn');
+        for (const x of res.liste){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); }
+        if (res.liste.length > 1) ch.classList.remove('hide');
+      }
+    } else { etat('Le N° BC n’a pas été trouvé sur la photo. Tapez-le (ou reprenez une photo plus proche du haut du ticket).', 'warn'); $('bc').focus(); }
   } catch (err) {
     if (n !== lecture) return;
     barre(null); etat('Lecture automatique impossible sur ce téléphone. Tapez le N° BC.', 'warn'); $('bc').focus(); verifier();
