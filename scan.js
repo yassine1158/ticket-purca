@@ -365,16 +365,68 @@ async function redresser(im, coins, max){
 
 // ---------- rendu « scan » ; mode 'couleur' | 'nb' | 'photo' ----------
 function courbe(lo, hi, gamma){ const t = new Uint8Array(256); for (let v = 0; v < 256; v++){ const x = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); t[v] = Math.round(255 * Math.pow(x, gamma)); } return t; }
+// clarté (canal L de Lab, 8 bits), modifiée sur place : papier → blanc pur, encre nettement plus foncée.
+// Deux courbes douces (pente bornée : pas de grain amplifié) : le papier, ses taches et son grain passent au blanc
+// dès hiA ; les traits fins et pâles, repérés par un « chapeau noir » (plus foncés que leur entourage proche),
+// gardent un point blanc plus haut (hiB) pour qu'aucune écriture pâle ne disparaisse.
+function clarte(cv, L, R){
+  const k = Math.max(5, Math.round(Math.min(L.rows, L.cols) / 200)) | 1;
+  const ker = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k)), bh = new cv.Mat();
+  cv.morphologyEx(L, bh, cv.MORPH_BLACKHAT, ker); ker.delete();
+  const A = courbe(R.lo, R.hiA, R.g), B = courbe(R.lo, R.hiB, R.g), D = L.data, H = bh.data, n = L.rows * L.cols;
+  for (let p = 0; p < n; p++){ const w = Math.min(1, Math.max(0, (H[p] - R.t0) / (R.t1 - R.t0))); D[p] = Math.round(A[D[p]] * (1 - w) + B[D[p]] * w); }
+  bh.delete();
+}
+// clarté Lab (8 bits) → gris sRVB de même clarté
+const L2GRIS = (() => {
+  const t = new Uint8Array(256);
+  for (let v = 0; v < 256; v++){
+    const l = v * 100 / 255, Y = l > 8 ? Math.pow((l + 16) / 116, 3) : l / 903.3;
+    t[v] = Math.max(0, Math.min(255, Math.round(255 * (Y <= 0.0031308 ? 12.92 * Y : 1.055 * Math.pow(Y, 1 / 2.4) - 0.055))));
+  }
+  return t;
+})();
+// filtres comme un scanner pro (CamScanner) : Auto = papier blanc, encre foncée et nette, couleurs gardées et plus vives
+const FILTRES = {
+  auto: { lo: 30, hiA: 230, hiB: 250, g: 2.2, s: 0.6, k: 1.9, t0: 6, t1: 18 },
+  gris: { lo: 30, hiA: 230, hiB: 250, g: 2.2, s: 0.6, t0: 6, t1: 18 },
+  nb:   { lo: 40, hiA: 228, hiB: 248, g: 3.0, s: 0.8, t0: 6, t1: 18 }
+};
+// rendu « scanner » : clarté Lab → courbe d'encre (clarte), netteté sur la clarté seulement (pas de franges de couleur) ;
+// couleur : couleurs renforcées (encre, tampon), ramenées à zéro près du blanc → RVB ; sinon gris sRVB de même clarté
+function rendreLab(cv, rgb, R, couleur){
+  const lab = new cv.Mat(); cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
+  const ch = new cv.MatVector(); cv.split(lab, ch); lab.delete();
+  const L = ch.get(0); clarte(cv, L, R);
+  const fl = new cv.Mat(); cv.GaussianBlur(L, fl, new cv.Size(0, 0), 1.0);
+  cv.addWeighted(L, 1 + R.s, fl, -R.s, 0, L); fl.delete();
+  const out = new cv.Mat();
+  if (!couleur){
+    const lg = cv.matFromArray(1, 256, cv.CV_8UC1, Array.from(L2GRIS)); cv.LUT(L, lg, out); lg.delete();
+    L.delete(); ch.delete(); return out;
+  }
+  const a = ch.get(1), bb = ch.get(2), n = L.rows * L.cols;
+  { const LL = L.data, A = new Uint8ClampedArray(a.data.buffer, a.data.byteOffset, n), B = new Uint8ClampedArray(bb.data.buffer, bb.data.byteOffset, n);
+    for (let p = 0; p < n; p++){ const w = Math.min(1, (255 - LL[p]) / 60) * R.k; A[p] = 128 + (A[p] - 128) * w; B[p] = 128 + (B[p] - 128) * w; } }
+  const mv = new cv.MatVector(); mv.push_back(L); mv.push_back(a); mv.push_back(bb);
+  const m = new cv.Mat(); cv.merge(mv, m); mv.delete(); L.delete(); a.delete(); bb.delete(); ch.delete();
+  cv.cvtColor(m, out, cv.COLOR_Lab2RGB); m.delete();
+  return out;
+}
+// mode : 'auto' | 'gris' | 'nb' | 'photo' | 'lecture' (ancien rendu couleur, gardé pour la lecture du N° BC).
+// Un mode inconnu (dont l'ancien 'couleur') donne 'auto'.
 async function ameliorer(canvas, mode, opts){
   const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
   if (mode === 'photo'){ out.getContext('2d').drawImage(canvas, 0, 0); return out; }
+  if (mode !== 'lecture' && !FILTRES[mode]) mode = 'auto';
+  const gris = mode === 'gris' || mode === 'nb';
   const { cv } = await chargerCV();
   // chaque image intermédiaire est libérée dès que possible (mémoire limitée sur iPhone)
   let cur = cv.imread(canvas), tmp = new cv.Mat(), encreM = null;
   const suivant = () => { cur.delete(); cur = tmp; tmp = new cv.Mat(); };
   try {
     cv.cvtColor(cur, tmp, cv.COLOR_RGBA2RGB); suivant();
-    const W = cur.cols, H = cur.rows, f = 8;
+    const W = cur.cols, H = cur.rows, f = 8, n = W * H;
     // 1) éclairage du papier, estimé en petit : l'encre est effacée (max local), puis lissage
     const pt = new cv.Mat(); cv.resize(cur, pt, new cv.Size(Math.max(8, Math.round(W / f)), Math.max(8, Math.round(H / f))), 0, 0, cv.INTER_AREA);
     const ke = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(5, 5)); cv.dilate(pt, pt, ke); ke.delete();
@@ -382,23 +434,26 @@ async function ameliorer(canvas, mode, opts){
     const fond = new cv.Mat(); cv.resize(pt, fond, new cv.Size(W, H), 0, 0, cv.INTER_LINEAR); pt.delete();
     // 2) division par l'éclairage : papier blanc et neutre, ombres enlevées
     cv.divide(cur, fond, tmp, 255); fond.delete(); suivant();
-    if (mode === 'nb'){
-      // l'encre bleue est repérée tant que l'image est en couleur (avec la courbe du mode couleur, pour l'encre pâle) :
-      // le nettoyage ne touchera jamais le texte
-      encreM = cv.Mat.zeros(cur.rows, cur.cols, cv.CV_8UC1);
-      { const tc = courbe(30, 236, 1.4), D = cur.data, K = encreM.data, n = cur.rows * cur.cols;
-        for (let p = 0; p < n; p++){ const bl = tc[D[p * 3 + 2]]; if (bl - tc[D[p * 3]] > 30 && bl - tc[D[p * 3 + 1]] > 10) K[p] = 255; } }
-      cv.cvtColor(cur, tmp, cv.COLOR_RGB2GRAY); suivant();
+    if (gris){
+      // l'encre est repérée sur le rendu Auto, comme le fait le nettoyage en Auto : les 3 filtres protègent la même encre
+      // (texte, ligne pointillée du bord, tampon) et le nettoyage ne la touchera jamais
+      const ref = rendreLab(cv, cur, FILTRES.auto, true);
+      encreM = cv.Mat.zeros(H, W, cv.CV_8UC1);
+      { const D = ref.data, K = encreM.data; for (let p = 0; p < n; p++) if (D[p * 3 + 2] - D[p * 3] > 30 && D[p * 3 + 2] - D[p * 3 + 1] > 10) K[p] = 255; }
+      ref.delete();
     }
-    // 3) courbe de tons : papier → blanc pur, encre plus foncée
-    const t = mode === 'nb' ? courbe(45, 228, 1.7) : courbe(30, 236, 1.4);
-    const lut = cv.matFromArray(1, 256, cv.CV_8UC1, Array.from(t)); cv.LUT(cur, lut, tmp); lut.delete(); suivant();
-    // 4) netteté (masque flou)
-    const fl = new cv.Mat(); cv.GaussianBlur(cur, fl, new cv.Size(0, 0), 1.0);
-    cv.addWeighted(cur, 1.6, fl, -0.6, 0, tmp); fl.delete(); suivant();
-    // 5) propreté : fond collé aux bords et trous du papier en continu → blanc (comme sur la vitre d'un scanner)
-    if (!opts || opts.propre !== false) try { nettoyerBords(cv, cur, mode === 'nb', encreM); } catch {}
-    cv.cvtColor(cur, tmp, mode === 'nb' ? cv.COLOR_GRAY2RGBA : cv.COLOR_RGB2RGBA); suivant();
+    if (mode === 'lecture'){
+      // ancien rendu couleur, à l'identique : courbe de tons puis netteté
+      const lut = cv.matFromArray(1, 256, cv.CV_8UC1, Array.from(courbe(30, 236, 1.4))); cv.LUT(cur, lut, tmp); lut.delete(); suivant();
+      const fl = new cv.Mat(); cv.GaussianBlur(cur, fl, new cv.Size(0, 0), 1.0);
+      cv.addWeighted(cur, 1.6, fl, -0.6, 0, tmp); fl.delete(); suivant();
+    } else {
+      // 3) clarté : papier → blanc pur, encre pâle → foncée ; 4) netteté ; 5) couleurs (Auto) ou gris
+      tmp.delete(); tmp = rendreLab(cv, cur, FILTRES[mode], !gris); suivant();
+    }
+    // 6) propreté : fond collé aux bords et trous du papier en continu → blanc (comme sur la vitre d'un scanner)
+    if (!opts || opts.propre !== false) try { nettoyerBords(cv, cur, gris, encreM); } catch {}
+    cv.cvtColor(cur, tmp, gris ? cv.COLOR_GRAY2RGBA : cv.COLOR_RGB2RGBA); suivant();
     cv.imshow(out, cur);
   } finally { cur.delete(); tmp.delete(); if (encreM) encreM.delete(); }
   return out;
@@ -408,10 +463,10 @@ async function ameliorer(canvas, mode, opts){
 //    du papier, coins de fond, trous coupés par le bord ; rien n'est effacé plus loin du bord ;
 //  - les trous d'entraînement du papier en continu : disques pleins, assez grands, pas de la couleur de l'encre,
 //    au moins 3 alignés dans une bande de côté (ou du haut/bas si la photo est couchée), à pas régulier (12,7 mm).
-// L'encre bleue (texte, chiffres, tampon, signature) n'est jamais effacée, dans les deux modes : une tache collée
+// L'encre bleue (texte, chiffres, tampon, signature) n'est jamais effacée, dans tous les filtres : une tache collée
 // au bord faite surtout d'encre reste entière, et chaque trait de lettre garde un petit halo autour de lui.
-// img : Mat RGB ou gris (8 bits), modifiée sur place ; encreM (gris) : masque de l'encre bleue repérée avant
-// le passage en noir et blanc. Renvoie les trous effacés (pour contrôle).
+// img : Mat RGB ou gris (8 bits), modifiée sur place ; encreM (gris) : masque de l'encre bleue repérée sur le
+// rendu Auto avant le passage en gris. Renvoie les trous effacés (pour contrôle).
 function nettoyerBords(cv, img, gris, encreM){
   const W = img.cols, H = img.rows, M = Math.min(W, H), N = W * H;
   const g = new cv.Mat(), m = new cv.Mat(), lab = new cv.Mat(), st = new cv.Mat(), ce = new cv.Mat();
@@ -493,7 +548,8 @@ function nettoyerBords(cv, img, gris, encreM){
         if (col.length < 3) continue;
         // pas régulier : écarts entre trous voisins = multiples du pas (un trou clair peut manquer)
         const ec = []; for (let j = 1; j < col.length; j++) ec.push(Math.hypot(col[j].v - col[j - 1].v, col[j].u - col[j - 1].u));
-        const pas = Math.min(...ec);
+        // pas = médiane des écarts d'un seul pas : un trou un peu mal centré (trou pâle, petit) ne fausse pas tout
+        const e0 = Math.min(...ec), simples = ec.filter(e => e <= 1.5 * e0).sort((p, q) => p - q), pas = simples[simples.length >> 1];
         if (pas < 0.03 * M || pas > 0.08 * M) continue;
         if (!ec.every(e => { const q = e / pas, r = Math.round(q); return r >= 1 && r <= 4 && Math.abs(q - r) <= 0.18; })) continue;
         for (const c of col) if (!sel2[c.i]){ sel2[c.i] = 1; k2++; zones.push({ type: 'trou', x: c.x, y: c.y, w: c.w, h: c.h }); }
@@ -527,17 +583,5 @@ function nettoyerBords(cv, img, gris, encreM){
 
 // Page A4 blanche (200 ppp, comme un scanner d'imprimante) : le ticket garde ses vraies proportions,
 // posé en haut de la page et centré, avec une petite marge. A4 couché si le ticket est plus large que haut.
-function pageA4(canvas){
-  const portrait = canvas.height >= canvas.width;
-  const PW = portrait ? 1654 : 2339, PH = portrait ? 2339 : 1654, m = Math.round(0.03 * Math.min(PW, PH));
-  const k = Math.min((PW - 2 * m) / canvas.width, (PH - 2 * m) / canvas.height);
-  const w = Math.round(canvas.width * k), h = Math.round(canvas.height * k);
-  const out = document.createElement('canvas'); out.width = PW; out.height = PH;
-  const g = out.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, PW, PH);
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  g.drawImage(canvas, Math.round((PW - w) / 2), m, w, h);
-  return out;
-}
-
-window.Scanner = { chargerCV, detecter, redresser, ameliorer, pageA4, ordonner, proportion, REGLAGES, nettoyerBords };
+window.Scanner = { chargerCV, detecter, redresser, ameliorer, ordonner, proportion, REGLAGES, nettoyerBords };
 })();
