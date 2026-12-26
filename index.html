@@ -13,8 +13,8 @@
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:#f6f8f6;--card:#fff;--ink:#14211a;--soft:#5b6a61;--line:#d7e0da;--brand:#1b5e33;--brand2:#1b5e33;--acc:#eb6834;--ok:#1b7a3c;--warn:#b4461a}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1712;--card:#16221b;--ink:#e8efe9;--soft:#9fb0a5;--line:#2a3a31;--brand2:#3fa565;--ok:#5fd08a;--warn:#ff9a6b}}
+:root{color-scheme:light dark;--bg:#f6f8f6;--card:#fff;--ink:#14211a;--soft:#5b6a61;--line:#d7e0da;--brand:#1b5e33;--brand2:#1b5e33;--acc:#eb6834;--ok:#1b7a3c;--warn:#b4461a;--bad:#c62828}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1712;--card:#16221b;--ink:#e8efe9;--soft:#9fb0a5;--line:#2a3a31;--brand2:#3fa565;--ok:#5fd08a;--warn:#ff9a6b;--bad:#ff6b6b}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 header{background:var(--brand);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 18px}
@@ -23,20 +23,26 @@ h1{font-size:30px;line-height:1.05;margin:0 0 4px;font-weight:800}
 header p{margin:0;opacity:.9;font-size:15px}
 main{padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.shoot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:170px;border:2px dashed var(--brand2);border-radius:14px;color:var(--brand2);font-weight:800;font-size:20px;cursor:pointer;text-align:center;padding:16px}
-.shoot svg{width:60px;height:60px}
+.shoot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:150px;border:2px dashed var(--brand2);border-radius:14px;color:var(--brand2);font-weight:800;font-size:20px;cursor:pointer;text-align:center;padding:16px}
+.shoot svg{width:56px;height:56px}
 .shoot small{font-weight:400;font-size:14px;color:var(--soft)}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
-img#apercu{width:100%;max-height:48vh;object-fit:contain;border-radius:10px;background:#000;display:block}
+img#apercu{width:100%;max-height:44vh;object-fit:contain;border-radius:10px;background:#000;display:block}
 label.l{display:block;font-weight:600;margin:14px 0 6px}
 #bc{width:100%;font:800 28px/1.2 -apple-system,system-ui,sans-serif;letter-spacing:1px;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
-#bc:focus{outline:3px solid var(--acc);outline-offset:1px}
+input:focus{outline:3px solid var(--acc);outline-offset:1px}
 #etat{margin:8px 0 0;font-size:15px;min-height:22px}
-.ok{color:var(--ok)}.warn{color:var(--warn)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}
 .bar i{display:block;height:100%;width:0;background:var(--brand2);transition:width .2s}
 .choix{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .choix button{width:auto;min-height:44px;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.champs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.champs label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--soft)}
+.champs .large{grid-column:1/-1}
+.champs input{font:600 16px -apple-system,system-ui,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+.champs input.net{font-size:22px;font-weight:800}
+#ctrl{margin:10px 0 0;font-weight:700;font-size:15px}
 button{font:700 17px -apple-system,system-ui,sans-serif;border-radius:12px;border:0;min-height:52px;padding:12px 16px;cursor:pointer;width:100%}
 button:focus-visible,.shoot:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 #save{background:var(--acc);color:#fff;margin-top:16px}
@@ -46,15 +52,17 @@ h2{font-size:18px;margin:0 0 8px}
 ul{margin:0;padding:0;list-style:none}
 #hist li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
 #hist li:first-child{border-top:0}
-#hist .t{color:var(--soft)}
-ol{margin:0;padding-left:20px}ol li{margin:4px 0}
+#hist .t{color:var(--soft);white-space:nowrap}
+ol{margin:0;padding-left:20px}ol li{margin:6px 0}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;overflow-x:auto;max-height:220px}
+details summary{cursor:pointer;font-weight:700;font-size:17px;min-height:32px}
 .vide{color:var(--soft);font-size:15px}
 .hide{display:none}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
 <body>
-<header><div><h1>Ticket PURCA</h1><p>Photo du ticket → N° BC lu sur le téléphone → photo enregistrée sous ce numéro.</p></div></header>
+<header><div><h1>Ticket PURCA</h1><p>Photo du ticket → lecture sur le téléphone → photo + fiche dans TICKETS → ligne automatique dans Excel.</p></div></header>
 <main>
   <section class="card">
     <label class="shoot" for="photo">
@@ -72,23 +80,67 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
     <p id="etat"></p>
     <div class="bar hide" id="bar"><i></i></div>
     <div class="choix hide" id="choix"></div>
-    <button id="save" disabled>Enregistrer la photo</button>
+    <div class="champs">
+      <label class="large">Poids NET (kg)<input id="net" class="net" inputmode="numeric" autocomplete="off"></label>
+      <label>Pesage 1 (kg)<input id="p1" inputmode="numeric" autocomplete="off"></label>
+      <label>Pesage 2 (kg)<input id="p2" inputmode="numeric" autocomplete="off"></label>
+      <label>Date<input id="date" placeholder="JJ/MM/AAAA" autocomplete="off"></label>
+      <label>Heure<input id="heure" placeholder="HH:MM" autocomplete="off"></label>
+      <label>Code fournisseur<input id="code" placeholder="PUR-FR-C00000" autocomplete="off"></label>
+      <label>N° de pesage<input id="pesage" inputmode="numeric" autocomplete="off"></label>
+      <label class="large">Fournisseur<input id="four" autocomplete="off"></label>
+      <label>Plaque<input id="plaque" autocomplete="off"></label>
+      <label>Véhicule<input id="veh" autocomplete="off"></label>
+    </div>
+    <p id="ctrl"></p>
+    <button id="save" disabled>Enregistrer</button>
     <button class="sec" id="again">Reprendre une photo</button>
   </section>
 
   <section class="card">
     <h2>Enregistrés aujourd’hui</h2>
     <ul id="hist"></ul>
-    <button class="sec hide" id="copier">Copier la liste des N° BC (pour Excel)</button>
+    <button class="sec hide" id="copier">Copier les lignes (pour Excel)</button>
   </section>
 
   <section class="card">
-    <h2>Pour que le lien 📷 du classeur trouve la photo</h2>
+    <h2>Où enregistrer</h2>
     <ol>
-      <li>Après « Enregistrer », choisissez <b>Enregistrer dans Fichiers</b>, puis <b>iCloud Drive › PURCA › TICKETS</b> (ou OneDrive). L’iPhone propose ensuite ce dossier en premier.</li>
+      <li>Après « Enregistrer », choisissez <b>Enregistrer dans Fichiers</b>, puis <b>iCloud Drive › PURCA › TICKETS</b>. Deux fichiers y vont : la <b>photo</b> (2000000819.jpg) et sa <b>fiche</b> (2000000819.csv).</li>
       <li>Sur le PC, le classeur doit être dans <b>PURCA</b>, à côté du dossier <b>TICKETS</b>.</li>
-      <li>Le nom de la photo est le N° BC : <b>2000000817.jpg</b>. Sans BC, tapez N et le numéro de la livraison : <b>N144</b>.</li>
+      <li>Sans BC, tapez N et le numéro de la livraison : <b>N144</b>.</li>
     </ol>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Relier au classeur Excel (une seule fois, sur le PC)</summary>
+      <ol>
+        <li>Ouvrez cette page sur le PC et touchez <b>Copier le code</b> ci-dessous.</li>
+        <li>Dans le classeur : <b>Révision › Protéger le classeur</b> (mot de passe) pour enlever la protection de la structure.</li>
+        <li><b>Données › Obtenir des données › À partir d’autres sources › Requête vide</b>.</li>
+        <li>Dans la fenêtre Power Query : <b>Accueil › Éditeur avancé</b>, effacez tout, collez le code.</li>
+        <li>À la 2<sup>e</sup> ligne, remplacez le chemin entre guillemets par celui de votre dossier TICKETS (dans l’Explorateur : <b>Maj + clic droit</b> sur TICKETS › <b>Copier en tant que chemin d’accès</b>). Cliquez <b>Terminé</b>.</li>
+        <li>À droite, renommez la requête <b>TICKETS</b>, puis <b>Fermer et charger</b> : une feuille avec le tableau des tickets est créée.</li>
+        <li><b>Données › Requêtes et connexions</b>, clic droit sur TICKETS › <b>Propriétés</b> : cochez <b>Actualiser toutes les 1 minutes</b> et <b>Actualiser les données lors de l’ouverture du fichier</b>.</li>
+        <li>Remettez la protection du classeur.</li>
+      </ol>
+      <pre id="mcode">let
+    Dossier = "C:\Users\VOTRE_NOM\iCloudDrive\PURCA\TICKETS",
+    Colonnes = {"N_PESAGE","DATE","HEURE","FOURNISSEUR","CODE","N_BC","PESAGE_1","PESAGE_2","NET_KG","PLAQUE","VEHICULE","CONTROLE","PHOTO","SAISI_LE"},
+    Fichiers = Folder.Files(Dossier),
+    Fiches = Table.SelectRows(Fichiers, each Text.Lower([Extension]) = ".csv" and not Text.StartsWith([Name], "~")),
+    Lues = Table.AddColumn(Fiches, "T", each Table.PromoteHeaders(Csv.Document([Content], [Delimiter = ";", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]), [PromoteAllScalars = true])),
+    Toutes = Table.Combine(List.Combine({{#table(Colonnes, {})}, Lues[T]})),
+    Choix = Table.SelectColumns(Toutes, Colonnes, MissingField.UseNull),
+    Types = Table.TransformColumnTypes(Choix, {{"DATE", type date}, {"PESAGE_1", Int64.Type}, {"PESAGE_2", Int64.Type}, {"NET_KG", Int64.Type}}, "fr-FR"),
+    Uniques = Table.Distinct(Types, {"N_BC", "N_PESAGE"}),
+    Tri = Table.Sort(Uniques, {{"DATE", Order.Descending}, {"HEURE", Order.Descending}}),
+    Noms = Table.RenameColumns(Tri, {{"N_PESAGE", "N° PESAGE"}, {"N_BC", "N° BC"}, {"PESAGE_1", "PESAGE 1 (kg)"}, {"PESAGE_2", "PESAGE 2 (kg)"}, {"NET_KG", "NET (kg)"}, {"VEHICULE", "VÉHICULE"}, {"CONTROLE", "CONTRÔLE"}, {"SAISI_LE", "SAISI LE"}})
+in
+    Noms</pre>
+      <button class="sec" id="copierM">Copier le code</button>
+    </details>
   </section>
 </main>
 
@@ -97,7 +149,8 @@ ol{margin:0;padding-left:20px}ol li{margin:4px 0}
 {
 const $ = id => document.getElementById(id);
 const BC_OK = /^20000\d{5}$/, N_OK = /^N\d{1,5}$/i;
-let jpeg = null, urlApercu = null, lecture = 0, worker = null, pret = null;
+const CHAMPS = ['net', 'p1', 'p2', 'date', 'heure', 'code', 'pesage', 'four', 'plaque', 'veh'];
+let jpeg = null, urlApercu = null, lecture = 0, pret = null;
 
 // ---------- historique du jour (dans ce téléphone) ----------
 const cle = 'tickets-' + new Date().toLocaleDateString('fr-CA');
@@ -109,32 +162,32 @@ function afficherHist(){
   if (!h.length){ const li = document.createElement('li'); li.className = 'vide'; li.textContent = 'Aucun ticket pour l’instant.'; ul.append(li); return; }
   for (const x of h.slice().reverse()){
     const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
-    a.textContent = '📷 ' + x.nom; b.className = 't'; b.textContent = x.heure; li.append(a, b); ul.append(li);
+    a.textContent = '📷 ' + x.nom + (x.net ? ' · ' + Number(x.net).toLocaleString('fr-FR') + ' kg' : '') + (x.four ? ' · ' + x.four : '');
+    b.className = 't'; b.textContent = x.heure; li.append(a, b); ul.append(li);
   }
 }
 afficherHist();
 
-// ---------- lecture du texte (sur le téléphone, sans internet) ----------
+// ---------- moteur de lecture (sur le téléphone, sans internet) ----------
 function moteur(){
   if (!pret) pret = Tesseract.createWorker('eng', 1, { workerPath: 'tess/worker.min.js', corePath: 'tess/', langPath: 'tess/lang', gzip: true })
-    .then(w => (worker = w)).catch(e => { pret = null; throw e; });
+    .catch(e => { pret = null; throw e; });
   return pret;
 }
 function barre(p){ const b = $('bar'); b.classList.toggle('hide', p == null); b.firstElementChild.style.width = Math.round((p || 0) * 100) + '%'; }
 
-// corrige les confusions courantes de lecture (O/0, B/8, S/5…) puis cherche un N° BC
-function nettoyer(t){ return t.replace(/[OoDQ]/g, '0').replace(/[Il|!]/g, '1').replace(/B/g, '8').replace(/[Ss]/g, '5').replace(/[gq]/g, '9').replace(/Z/g, '2'); }
+// corrige les confusions courantes (O/0, B/8, S/5…)
+function chiffres(t){ return t.replace(/[OoDQ]/g, '0').replace(/[Il|!]/g, '1').replace(/B/g, '8').replace(/[Ss]/g, '5').replace(/[gq]/g, '9').replace(/Z/g, '2'); }
 function bcDans(t){
-  const m = nettoyer(t).match(/2[\s.\-]?0[\s.\-]?0[\s.\-]?0[\s.\-]?0(?:[\s.\-]?\d){5}/);
-  if (!m) return '';
-  const n = m[0].replace(/\D/g, ''); return BC_OK.test(n) ? n : '';
+  const m = chiffres(t).match(/2[\s.\-]?0[\s.\-]?0[\s.\-]?0[\s.\-]?0(?:[\s.\-]?\d){5}/);
+  if (!m) return ''; const n = m[0].replace(/\D/g, ''); return BC_OK.test(n) ? n : '';
 }
 
 // ---------- outils image ----------
 function chargerImage(file){
   return new Promise((ok, ko) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => ok({ im, u }); im.onerror = () => { URL.revokeObjectURL(u); ko(new Error('image')); }; im.src = u; });
 }
-// image tournée de rot degrés, réduite à max px ; rouge=true : garde le canal rouge (l'encre bleue y devient noire)
+// image tournée de rot degrés, réduite à max px ; rouge : garde le canal rouge (l'encre bleue y devient noire)
 function tourner(im, rot, max, rouge){
   const W = im.naturalWidth, H = im.naturalHeight, sw = rot % 180 ? H : W, sh = rot % 180 ? W : H;
   const k = Math.min(1, max / Math.max(sw, sh));
@@ -144,130 +197,210 @@ function tourner(im, rot, max, rouge){
   if (rouge){ g.setTransform(1, 0, 0, 1, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data; for (let i = 0; i < a.length; i += 4) a[i + 1] = a[i + 2] = a[i]; g.putImageData(d, 0, 0); }
   return c;
 }
+function zone(src, x, y, w, h, z){ const c = document.createElement('canvas'); c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, c.width, c.height); return c; }
 const versBlob = (c, q) => new Promise(ok => c.toBlob(ok, 'image/jpeg', q));
+function lignes(r){ const out = []; for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const li of pa.lines || []) out.push({ text: li.text || '', words: li.words || [] }); return out; }
 
-function mots(r){ const out = []; for (const bl of r.data.blocks || []) for (const pa of bl.paragraphs || []) for (const li of pa.lines || []) for (const w of li.words || []) out.push(w); return out; }
-
-// 1) trouve le sens de la photo et l'endroit du N° BC ; 2) zoome dessus et le lit plusieurs fois ; 3) garde la lecture majoritaire
-async function lireBC(im, etape){
-  const w = await moteur();
-  await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
-  const ordre = im.naturalWidth > im.naturalHeight ? [90, 270, 0, 180] : [0, 180, 90, 270];
-  let trouve = null, secours = '';
-  for (let i = 0; i < ordre.length && !trouve; i++){
-    const rot = ordre[i]; etape('Recherche du N° BC… (' + (i + 1) + '/4)', i / 8);
-    const c = tourner(im, rot, 2400, true);
-    const r = await w.recognize(c, {}, { blocks: true, text: true });
-    const m = mots(r).find(x => bcDans(x.text));
-    if (m) trouve = { rot, c, bbox: m.bbox, lu: bcDans(m.text) };
-    else if (!secours) secours = bcDans(r.data.text || '');
-    if (!trouve && !secours){ // le numéro est en haut du ticket : on relit la bande du haut, agrandie
-      const h = Math.round(c.height * 0.28), z = Math.max(2, 3200 / c.width), band = document.createElement('canvas'); band.width = Math.round(c.width * z); band.height = Math.round(h * z);
-      band.getContext('2d').drawImage(c, 0, 0, c.width, h, 0, 0, band.width, band.height);
-      const r2 = await w.recognize(band, {}, { blocks: true, text: true });
-      const m2 = mots(r2).find(x => bcDans(x.text));
-      if (m2) trouve = { rot, c, lu: bcDans(m2.text), bbox: { x0: m2.bbox.x0 / z, x1: m2.bbox.x1 / z, y0: m2.bbox.y0 / z, y1: m2.bbox.y1 / z } };
-    }
-  }
-  if (!trouve) return secours ? { liste: [secours], sur: false, rot: null } : { liste: [], rot: null };
-
-  // zoom sur le numéro, en pleine résolution
-  etape('Lecture précise du numéro…', 0.6);
-  const full = tourner(im, trouve.rot, 99999, true), s = full.width / trouve.c.width, bb = trouve.bbox;
-  const px = (bb.x1 - bb.x0) * 0.15, py = (bb.y1 - bb.y0) * 0.6;
-  const x0 = Math.max(0, (bb.x0 - px) * s), y0 = Math.max(0, (bb.y0 - py) * s), cw = (bb.x1 - bb.x0 + 2 * px) * s, ch = (bb.y1 - bb.y0 + 2 * py) * s;
+// zoom sur une zone de chiffres (bbox dans le canvas réduit) et lectures répétées : renvoie les candidats triés par votes
+async function voter(w, full, s, bb, motif, nb, mx){
+  const px = (bb.x1 - bb.x0) * (mx ?? 0.15) + 3, py = (bb.y1 - bb.y0) * 0.6;
+  const x0 = Math.max(0, (bb.x0 - px) * s), y0 = Math.max(0, (bb.y0 - py) * s), cw = Math.min(full.width - x0, (bb.x1 - bb.x0 + 2 * px) * s), ch = Math.min(full.height - y0, (bb.y1 - bb.y0 + 2 * py) * s);
   await w.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
-  const votes = { [trouve.lu]: 1 }; let k = 0;
-  for (const h of [48, 64, 80, 100]) for (const flou of [0, 1, 2]) for (const seuil of [0, 1]){
-    etape('Lecture précise du numéro…', 0.6 + 0.4 * (k++ / 24));
+  const votes = {}, hs = nb > 12 ? [48, 64, 80, 100] : [56, 84];
+  for (const h of hs) for (const flou of [0, 1, 2]) for (const seuil of [0, 1]){
     const z = h / ch, c2 = document.createElement('canvas'); c2.width = Math.round(cw * z) + 40; c2.height = h + 40;
     const g = c2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c2.width, c2.height);
     if (flou) g.filter = 'blur(' + (flou * h / 64).toFixed(2) + 'px)';
     g.drawImage(full, x0, y0, cw, ch, 20, 20, cw * z, h); g.filter = 'none';
     if (seuil){ const d = g.getImageData(0, 0, c2.width, c2.height), a = d.data; let mn = 255, mx = 0; for (let i = 0; i < a.length; i += 4){ if (a[i] < mn) mn = a[i]; if (a[i] > mx) mx = a[i]; } const t = (mn + mx) / 2; for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = a[i] < t ? 0 : 255; g.putImageData(d, 0, 0); }
-    try { const r = await w.recognize(c2); const n = (r.data.text || '').replace(/\D/g, '').match(/20000\d{5}/); if (n) votes[n[0]] = (votes[n[0]] || 0) + 1; } catch {}
+    try { const r = await w.recognize(c2); const m = (r.data.text || '').replace(/\D/g, '').match(motif); if (m) votes[m[0]] = (votes[m[0]] || 0) + 1; } catch {}
   }
   await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
-  const tri = Object.entries(votes).sort((a, b) => b[1] - a[1]), total = tri.reduce((t, x) => t + x[1], 0);
-  const sur = tri[0][1] / total >= 0.6 && (!tri[1] || tri[0][1] >= 3 * tri[1][1]);
-  return { liste: tri.slice(0, 3).map(x => x[0]), sur, rot: trouve.rot };
+  return Object.entries(votes).sort((a, b) => b[1] - a[1]);
 }
 
+// lit tout le ticket
+async function lireTicket(im, etape){
+  const w = await moteur();
+  await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
+  const ordre = im.naturalWidth > im.naturalHeight ? [90, 270, 0, 180] : [0, 180, 90, 270];
+  let t = null;
+  // 1) sens de la photo + place du N° BC
+  for (let i = 0; i < ordre.length && !t; i++){
+    const rot = ordre[i]; etape('Lecture du ticket… (sens ' + (i + 1) + '/4)', i * 0.06);
+    const c = tourner(im, rot, 2400, true);
+    const r = await w.recognize(c, {}, { blocks: true, text: true });
+    const ls = lignes(r); let mot = null;
+    for (const l of ls) for (const x of l.words) if (!mot && bcDans(x.text)) mot = x;
+    if (!mot){ // N° BC en haut du ticket : bande du haut agrandie
+      const h = Math.round(c.height * 0.28), z = Math.max(2, 3200 / c.width), r2 = await w.recognize(zone(c, 0, 0, c.width, h, z), {}, { blocks: true });
+      for (const l of lignes(r2)) for (const x of l.words) if (!mot && bcDans(x.text)) mot = { text: x.text, bbox: { x0: x.bbox.x0 / z, x1: x.bbox.x1 / z, y0: x.bbox.y0 / z, y1: x.bbox.y1 / z } };
+    }
+    if (mot) t = { rot, c, ls, texte: r.data.text || '', mot };
+  }
+  if (!t) return null;
+  const full = tourner(im, t.rot, 99999, true), s = full.width / t.c.width, res = { rot: t.rot };
+
+  // 2) N° BC : zoom + 24 lectures
+  etape('Lecture précise du N° BC…', 0.3);
+  const vb = await voter(w, full, s, t.mot.bbox, /20000\d{5}/, 24);
+  const lu = bcDans(t.mot.text), votesBC = Object.fromEntries(vb); if (lu) votesBC[lu] = (votesBC[lu] || 0) + 1;
+  const tri = Object.entries(votesBC).sort((a, b) => b[1] - a[1]), tot = tri.reduce((a, x) => a + x[1], 0);
+  res.bc = { liste: tri.slice(0, 3).map(x => x[0]), sur: tri.length > 0 && tri[0][1] / tot >= 0.6 && (!tri[1] || tri[0][1] >= 3 * tri[1][1]) };
+
+  // 3) poids : pesage 1, pesage 2, net (lignes « … kg »), chacun relu en zoom
+  const kg = [];
+  for (const l of t.ls){
+    const m = l.text.match(/(\d{1,3}(?:[ .]\d{3})+|\d{2,6})\s*[kK][a-zA-Z]?\b/);
+    if (!m || /date|data|heure|heur/i.test(l.text)) continue;
+    const brut = m[1].replace(/\D/g, '');
+    // mots qui portent les chiffres du poids (sans « kg »)
+    const ws = l.words.filter(x => /^\W*\d{1,6}\W*$/.test(x.text) || (/\d/.test(x.text) && /k/i.test(x.text)));
+    if (!ws.length) continue;
+    const bb = { x0: Math.min(...ws.map(x => x.bbox.x0)), y0: Math.min(...ws.map(x => x.bbox.y0)), y1: Math.max(...ws.map(x => x.bbox.y1)), x1: 0 };
+    // bord droit : avant le « k » s'il est collé aux chiffres
+    const last = ws[ws.length - 1], d = last.text.replace(/[^0-9kK]/g, ''), ik = d.search(/k/i);
+    bb.x1 = ik > 0 ? last.bbox.x0 + (last.bbox.x1 - last.bbox.x0) * ik / d.length : last.bbox.x1;
+    const role = /\bN[eé]a?t\b|^\W*Ne\w?t/i.test(l.text) ? 'net' : /ge\W{0,2}1/i.test(l.text) ? 'p1' : /ge\W{0,2}2/i.test(l.text) ? 'p2' : '';
+    kg.push({ role, bb, brut });
+  }
+  const roles = ['p1', 'p2', 'net']; kg.forEach((x, i) => { if (!x.role && i < 3) x.role = roles[i]; });
+  const cand = {};
+  for (const [i, x] of kg.entries()){
+    if (!x.role || cand[x.role]) continue;
+    etape('Lecture des poids…', 0.6 + i * 0.1);
+    const v = await voter(w, full, s, x.bb, /\d{2,6}/, 12, 0.03);
+    // préfère les lectures qui ont autant de chiffres que la première lecture
+    // garde seulement les lectures qui ont autant de chiffres que le nombre lu dans la ligne (un chiffre perdu = poids faux)
+    const liste = v.map(e => e[0]).filter(c => x.brut.length < 3 || c.length === x.brut.length);
+    if (!liste.includes(x.brut)) liste.splice(Math.min(1, liste.length), 0, x.brut);
+    cand[x.role] = liste.slice(0, 4);
+  }
+  // choisit la combinaison qui respecte Pesage 1 − Pesage 2 = Net
+  const L = r => cand[r] && cand[r].length ? cand[r] : [''];
+  let best = null;
+  for (const a of L('p1')) for (const b of L('p2')) for (const n of L('net')) if (a && b && n && Math.abs(+a - +b) === +n){ best = { p1: a, p2: b, net: n }; break; }
+  Object.assign(res, best || { p1: L('p1')[0], p2: L('p2')[0], net: L('net')[0] });
+  res.ctrlOk = !!best;
+
+  // 4) textes : code, fournisseur, date, heure
+  const T = t.texte;
+  const mc = T.match(/PUR\W{0,2}FR\W{0,2}C\W?([0-9OoSsDQBIl]{4,6})/i);
+  if (mc){ const d = chiffres(mc[1]).replace(/\D/g, ''); res.code = 'PUR-FR-C' + d.slice(-5).padStart(5, '0'); }
+  const mn = T.match(/Nom.{0,22}?pri[sz]e?\s*[:;|.]?\s*([A-Z][A-Z0-9 '.\-&]{3,})/i); if (mn) res.four = mn[1].trim();
+  const md = T.match(/(\d{2})[.\/\-]?(\d{2})[.\/\-]?(20\d{2})/); if (md && +md[2] >= 1 && +md[2] <= 12 && +md[1] >= 1 && +md[1] <= 31) res.date = md[1] + '/' + md[2] + '/' + md[3];
+  const mh = [...T.matchAll(/(\d{2}):(\d{2}):\d{2}/g)]; if (mh.length) res.heure = mh[mh.length - 1][1] + ':' + mh[mh.length - 1][2];
+
+  // 5) bas du ticket : plaque, véhicule, N° de pesage
+  etape('Lecture du bas du ticket…', 0.92);
+  await w.setParameters({ tessedit_pageseg_mode: '6' });
+  const y = Math.round(full.height * 0.6), rb = await w.recognize(zone(full, 0, y, full.width, full.height - y, Math.min(2, 2400 / full.width)));
+  await w.setParameters({ tessedit_pageseg_mode: '3' });
+  const B = rb.data.text || '';
+  const mp = B.match(/Pla\w{2,4}\W{0,3}1?\W{0,4}([0-9][0-9A-Z]{4,8})/); if (mp && /^\d{3,4}[A-Z]{2}\d{2}$/.test(mp[1])) res.plaque = mp[1]; // format ivoirien : 602CE09
+  const mv = B.match(/T\s*y\s*p\s*e\s*d\s*e\s*v\S{0,3}hi\w*\s*[:;|.]?\s*([A-Za-zÀ-ÿ]+(?:\s+[0-9S]{1,2}\s*T)?)/i); if (mv) res.veh = mv[1].replace(/\bS\s*T$/, '5T').replace(/\s+/g, ' ').trim();
+  const mg = (B + '\n' + T).match(/pes\w*\s*[:;|.]?\s*(\d{3,6})\b/i); if (mg) res.pesage = mg[1];
+  return res;
+}
+
+// ---------- formulaire ----------
 function etat(txt, cls){ const p = $('etat'); p.className = cls || ''; p.textContent = txt; }
-function nomFichier(){ const v = $('bc').value.trim().toUpperCase(); return v ? v + '.jpg' : ''; }
+const val = id => $(id).value.trim();
+function nomBase(){ return val('bc').toUpperCase(); }
+function controle(){
+  const p1 = +val('p1'), p2 = +val('p2'), net = +val('net'), c = $('ctrl');
+  if (!val('net')){ c.className = 'warn'; c.textContent = 'Poids net à remplir.'; return; }
+  if (!p1 || !p2){ c.className = ''; c.textContent = ''; return; }
+  if (Math.abs(p1 - p2) === net){ c.className = 'ok'; c.textContent = '✅ Contrôle : ' + p1.toLocaleString('fr-FR') + ' − ' + p2.toLocaleString('fr-FR') + ' = ' + net.toLocaleString('fr-FR') + ' kg'; }
+  else { c.className = 'bad'; c.textContent = '⚠️ ' + p1.toLocaleString('fr-FR') + ' − ' + p2.toLocaleString('fr-FR') + ' = ' + Math.abs(p1 - p2).toLocaleString('fr-FR') + ' kg, pas ' + net.toLocaleString('fr-FR') + ' : vérifiez les poids sur le ticket.'; }
+}
 function verifier(){
-  const v = $('bc').value.trim(), bon = BC_OK.test(v) || N_OK.test(v);
-  $('save').disabled = !(bon && jpeg);
-  $('save').textContent = bon ? 'Enregistrer ' + nomFichier() : 'Enregistrer la photo';
-  return bon;
+  const v = val('bc'), bon = BC_OK.test(v) || N_OK.test(v), netOk = /^\d{2,6}$/.test(val('net'));
+  $('save').disabled = !(bon && netOk && jpeg);
+  $('save').textContent = bon ? 'Enregistrer ' + nomBase() + ' (photo + fiche)' : 'Enregistrer';
+  controle(); return bon && netOk;
 }
 $('bc').addEventListener('input', () => {
-  if (!verifier()) etat($('bc').value.trim() ? 'Un N° BC a 10 chiffres et commence par 20000 (ou N + n° de livraison).' : '', 'warn');
-  else etat('Comparez avec le ticket, puis enregistrez.', 'ok');
+  verifier();
+  const v = val('bc'); if (v && !(BC_OK.test(v) || N_OK.test(v))) etat('Un N° BC a 10 chiffres et commence par 20000 (ou N + n° de livraison).', 'warn'); else if (v) etat('Comparez avec le ticket, puis enregistrez.', 'ok');
 });
-async function montrer(blob){
-  jpeg = blob; if (urlApercu) URL.revokeObjectURL(urlApercu);
-  urlApercu = URL.createObjectURL(blob); $('apercu').src = urlApercu;
+for (const id of CHAMPS) $(id).addEventListener('input', verifier);
+
+async function montrer(blob){ jpeg = blob; if (urlApercu) URL.revokeObjectURL(urlApercu); urlApercu = URL.createObjectURL(blob); $('apercu').src = urlApercu; }
+function choixBC(liste){
+  const ch = $('choix'); ch.textContent = ''; ch.classList.toggle('hide', liste.length < 2);
+  if (liste.length < 2) return;
+  for (const x of liste){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); }
 }
 
 $('photo').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
   if (!f) return;
   const n = ++lecture;
-  $('etape2').classList.remove('hide'); $('choix').classList.add('hide'); $('bc').value = ''; jpeg = null; verifier();
+  $('etape2').classList.remove('hide'); choixBC([]); $('bc').value = ''; for (const id of CHAMPS) $(id).value = ''; jpeg = null; verifier(); $('ctrl').textContent = '';
   etat('Préparation de la photo…');
   let im, u;
   try { ({ im, u } = await chargerImage(f)); } catch { etat('Cette photo ne s’ouvre pas. Reprenez-la.', 'warn'); return; }
   await montrer(await versBlob(tourner(im, 0, 2000, false), 0.85));
-  $('apercu').scrollIntoView({ block: 'start' });
-  barre(0);
+  $('apercu').scrollIntoView({ block: 'start' }); barre(0);
   try {
-    const res = await lireBC(im, (t, p) => { if (n === lecture){ etat(t); barre(p); } });
+    const r = await lireTicket(im, (t, p) => { if (n === lecture){ etat(t); barre(p); } });
     if (n !== lecture) return;
-    barre(null);
-    if (res.rot) await montrer(await versBlob(tourner(im, res.rot, 2000, false), 0.85)); // photo remise droite
-    URL.revokeObjectURL(u);
-    const ch = $('choix'); ch.textContent = ''; ch.classList.add('hide');
-    if (res.liste.length){
-      $('bc').value = res.liste[0]; verifier();
-      if (res.sur) etat('N° BC lu. Comparez chaque chiffre avec le ticket, puis enregistrez.', 'ok');
-      else {
-        etat('Lecture incertaine : vérifiez bien chaque chiffre, ou touchez le bon numéro.', 'warn');
-        for (const x of res.liste){ const b = document.createElement('button'); b.type = 'button'; b.textContent = x; b.onclick = () => { $('bc').value = x; verifier(); etat('Comparez avec le ticket, puis enregistrez.', 'ok'); }; ch.append(b); }
-        if (res.liste.length > 1) ch.classList.remove('hide');
-      }
-    } else { etat('Le N° BC n’a pas été trouvé sur la photo. Tapez-le (ou reprenez une photo plus proche du haut du ticket).', 'warn'); $('bc').focus(); }
+    barre(null); URL.revokeObjectURL(u);
+    if (!r){ etat('Le ticket n’a pas pu être lu. Tapez le N° BC et le poids net (ou reprenez une photo du ticket entier, bien éclairé).', 'warn'); $('bc').focus(); return; }
+    await montrer(await versBlob(tourner(im, r.rot, 2000, false), 0.85)); // photo remise droite
+    for (const id of CHAMPS) if (r[id]) $(id).value = r[id];
+    $('bc').value = r.bc.liste[0] || '';
+    choixBC(r.bc.sur ? [] : r.bc.liste);
+    verifier();
+    if (!r.bc.liste.length) etat('Ticket lu, mais pas le N° BC : tapez-le.', 'warn');
+    else if (!r.bc.sur) etat('N° BC incertain : vérifiez chaque chiffre, ou touchez le bon numéro.', 'warn');
+    else etat('Ticket lu. Vérifiez les cases avec le ticket, puis enregistrez.', 'ok');
   } catch (err) {
     if (n !== lecture) return;
-    barre(null); etat('Lecture automatique impossible sur ce téléphone. Tapez le N° BC.', 'warn'); $('bc').focus(); verifier();
+    barre(null); etat('Lecture automatique impossible sur ce téléphone. Remplissez les cases.', 'warn'); $('bc').focus(); verifier();
   }
 });
 
-// ---------- enregistrement ----------
+// ---------- enregistrement : photo + fiche CSV ----------
+function dateISO(d){ const m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : d; }
+function csvCase(v){ v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function ficheCSV(base){
+  const p1 = +val('p1'), p2 = +val('p2'), net = +val('net');
+  const ctrl = p1 && p2 ? (Math.abs(p1 - p2) === net ? 'OK' : 'ECART') : '';
+  const now = new Date(), saisi = now.toLocaleDateString('fr-CA') + ' ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const ent = ['N_PESAGE', 'DATE', 'HEURE', 'FOURNISSEUR', 'CODE', 'N_BC', 'PESAGE_1', 'PESAGE_2', 'NET_KG', 'PLAQUE', 'VEHICULE', 'CONTROLE', 'PHOTO', 'SAISI_LE'];
+  const lig = [val('pesage'), dateISO(val('date')), val('heure'), val('four'), val('code').toUpperCase(), base, val('p1'), val('p2'), val('net'), val('plaque').toUpperCase(), val('veh'), ctrl, base + '.jpg', saisi];
+  return '\ufeff' + ent.join(';') + '\r\n' + lig.map(csvCase).join(';') + '\r\n';
+}
+function telecharger(file){ const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+
 $('save').addEventListener('click', async () => {
   if (!verifier() || !jpeg) return;
-  const nom = nomFichier(), file = new File([jpeg], nom, { type: 'image/jpeg' });
+  const base = nomBase();
+  const photo = new File([jpeg], base + '.jpg', { type: 'image/jpeg' });
+  const fiche = new File([ficheCSV(base)], base + '.csv', { type: 'text/csv' });
   let fait = false;
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); fait = true; }
+    if (navigator.canShare && navigator.canShare({ files: [photo, fiche] })) { await navigator.share({ files: [photo, fiche] }); fait = true; }
+    else if (navigator.canShare && navigator.canShare({ files: [photo] })) { await navigator.share({ files: [photo] }); telecharger(fiche); fait = true; }
   } catch (err) { if (err && err.name === 'AbortError') { etat('Enregistrement annulé.', 'warn'); return; } }
-  if (!fait){
-    const a = document.createElement('a'), u = URL.createObjectURL(file);
-    a.href = u; a.download = nom; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); fait = true;
-  }
-  const h = lireHist().filter(x => x.nom !== nom.replace('.jpg', ''));
-  h.push({ nom: nom.replace('.jpg', ''), heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) });
+  if (!fait){ telecharger(photo); setTimeout(() => telecharger(fiche), 600); }
+  const h = lireHist().filter(x => x.nom !== base);
+  h.push({ nom: base, net: val('net'), four: val('four'), code: val('code'), date: val('date'), veh: val('veh'), heure: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) });
   ecrireHist(h); afficherHist();
-  etat('✅ ' + nom + ' prêt. Ticket suivant ?', 'ok');
+  etat('✅ ' + base + ' : photo et fiche prêtes. Ticket suivant ?', 'ok');
 });
 
 $('again').addEventListener('click', () => $('photo').click());
-$('copier').addEventListener('click', async () => {
-  const txt = lireHist().map(x => x.nom + '\t' + x.heure).join('\n');
-  try { await navigator.clipboard.writeText(txt); $('copier').textContent = 'Liste copiée ✅'; }
-  catch { $('copier').textContent = 'Copie impossible ici'; }
-  setTimeout(() => { $('copier').textContent = 'Copier la liste des N° BC (pour Excel)'; }, 2500);
-});
+async function copier(btn, txt, ok){
+  const avant = btn.textContent;
+  try { await navigator.clipboard.writeText(txt); btn.textContent = ok; } catch { btn.textContent = 'Copie impossible ici'; }
+  setTimeout(() => { btn.textContent = avant; }, 2500);
+}
+// lignes dans l'ordre du CUMUL : date, fournisseur, code, N° BC, quantité, véhicule
+$('copier').addEventListener('click', () => copier($('copier'), lireHist().map(x => [x.date, x.four, x.code, x.nom, x.net, x.veh].join('\t')).join('\n'), 'Lignes copiées ✅'));
+$('copierM').addEventListener('click', () => copier($('copierM'), $('mcode').textContent, 'Code copié ✅'));
 
 // prépare le moteur en avance, et garde l'app hors ligne
 if (window.Tesseract) setTimeout(() => moteur().catch(() => {}), 500);
